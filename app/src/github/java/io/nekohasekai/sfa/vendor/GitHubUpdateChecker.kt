@@ -88,6 +88,7 @@ class GitHubUpdateChecker : Closeable {
             releaseUrl = release.pageUrl,
             releaseNotes = release.releaseNotes,
             isPrerelease = release.prerelease,
+            sha256 = release.apkSha256,
         )
     }
 
