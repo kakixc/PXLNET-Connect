@@ -19,13 +19,22 @@ class UpdateDownloadWorker(context: Context, params: WorkerParameters) : Corouti
         private const val WORK_NAME = "PxlPreDownloadUpdate"
         private const val KEY_VERSION_CODE = "version_code"
 
+        @Synchronized
         fun schedule(context: Context, update: UpdateInfo) {
             val network = if (Settings.updatePreDownloadUnmetered) NetworkType.UNMETERED else NetworkType.CONNECTED
+            val prefs = context.getSharedPreferences("update-download-schedule", Context.MODE_PRIVATE)
+            val schedule = "${update.versionCode}:${network.name}"
+            val policy = if (prefs.getString(WORK_NAME, null) == schedule) {
+                ExistingWorkPolicy.KEEP
+            } else {
+                ExistingWorkPolicy.REPLACE
+            }
             val request = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
                 .setInputData(workDataOf(KEY_VERSION_CODE to update.versionCode))
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, request)
+            prefs.edit().putString(WORK_NAME, schedule).apply()
         }
 
         fun cancel(context: Context) {

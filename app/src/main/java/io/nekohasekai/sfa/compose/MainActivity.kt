@@ -182,13 +182,15 @@ import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.ktx.hasPermission
 import io.nekohasekai.sfa.ktx.launchCustomTab
-import io.nekohasekai.sfa.update.UpdateState
 import io.nekohasekai.sfa.update.UpdateInfo
+import io.nekohasekai.sfa.update.UpdateSource
+import io.nekohasekai.sfa.update.UpdateState
 import io.nekohasekai.sfa.utils.PxlDeveloperMode
 import io.nekohasekai.sfa.utils.PxlLocalPreferences
 import io.nekohasekai.sfa.utils.PxlUiPreferences
 import io.nekohasekai.sfa.utils.RemoteControlManager
 import io.nekohasekai.sfa.utils.SubscriptionInfoStore
+import io.nekohasekai.sfa.vendor.UpdateNotification
 import io.nekohasekai.sfa.vendor.Vendor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -292,8 +294,13 @@ class MainActivity :
         if (Settings.checkUpdateEnabled) {
             lifecycleScope.launch(Dispatchers.IO) {
                 try {
-                    val updateInfo = Vendor.checkUpdateAsync()
+                    val updateInfo = Vendor.checkUpdateAsync(automatic = true)
                     UpdateState.setUpdate(updateInfo)
+                    if (Settings.autoUpdateEnabled && updateInfo != null &&
+                        UpdateSource.fromString(Settings.updateSource) == UpdateSource.GITHUB
+                    ) {
+                        UpdateNotification.showIfDue(this@MainActivity, updateInfo)
+                    }
                     Vendor.scheduleUpdatePreDownload(this@MainActivity, updateInfo)
                 } catch (_: Exception) {
                     // Keep a cached, still-newer release visible while offline.

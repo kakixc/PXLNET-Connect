@@ -11,21 +11,23 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.compose.MainActivity
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.update.UpdateInfo
-import java.util.concurrent.TimeUnit
 
 object UpdateNotification {
     private const val CHANNEL_ID = "pxlnet_updates"
     private const val NOTIFICATION_ID = 4609
     private const val TEST_NOTIFICATION_ID = 4610
 
+    @Synchronized
     fun showIfDue(context: Context, update: UpdateInfo) {
         if (!Settings.updateNotificationEnabled || !notificationsAllowed(context)) return
-        val now = System.currentTimeMillis()
-        if (now - Settings.lastUpdateNotificationAt < TimeUnit.DAYS.toMillis(1)) return
+        val state = context.getSharedPreferences("update-notifications", Context.MODE_PRIVATE)
+        val key = "${BuildConfig.VERSION_CODE}:${Settings.updateSource}:${update.versionCode}"
+        if (state.getBoolean(key, false)) return
         if (!runCatching { createChannel(context) }.isSuccess || !channelAllowed(context)) return
         val notification = buildNotification(
             context = context,
@@ -35,10 +37,10 @@ object UpdateNotification {
             intentExtra = MainActivity.EXTRA_OPEN_UPDATE_DETAILS,
         )
         runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification) }
-            .onSuccess { Settings.lastUpdateNotificationAt = now }
+            .onSuccess { state.edit().putBoolean(key, true).apply() }
     }
 
-    /** Developer-only visual check; never changes real update state or the daily reminder timer. */
+    /** Developer-only visual check; never changes real update state. */
     fun showTest(context: Context): Boolean {
         if (!notificationsAllowed(context)) return false
         if (!runCatching { createChannel(context) }.isSuccess || !channelAllowed(context)) return false

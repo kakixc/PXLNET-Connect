@@ -1,6 +1,8 @@
 package io.nekohasekai.sfa.vendor
 
+import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.BuildConfig
@@ -14,10 +16,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.Closeable
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 class GitHubUpdateChecker : Closeable {
     companion object {
         private const val RELEASES_URL = "https://api.github.com/repos/kakixc/PXLNET-Connect/releases?per_page=30"
+        private val autoCheckInterval = TimeUnit.MINUTES.toMillis(30)
+        private val checks = Any()
+        private val completedChecks = mutableMapOf<UpdateTrack, Long>()
     }
 
     private val client = Libbox.newHTTPClient().apply {
@@ -28,8 +34,26 @@ class GitHubUpdateChecker : Closeable {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Suppress("UNUSED_PARAMETER")
-    fun checkUpdate(track: UpdateTrack, githubToken: String): UpdateInfo? = try {
-        checkLatestRelease(track)
+    fun checkUpdate(track: UpdateTrack, githubToken: String, automatic: Boolean = false): UpdateInfo? = try {
+        val requestedAt = SystemClock.elapsedRealtime()
+        synchronized(checks) {
+            val cache = Application.application.getSharedPreferences("github-update-checks", Context.MODE_PRIVATE)
+            val key = "${BuildConfig.VERSION_CODE}:${track.name}"
+            val completedAt = cache.getLong("$key:time", 0L)
+            val recent = System.currentTimeMillis() - completedAt in 0 until autoCheckInterval
+            val joined = (completedChecks[track] ?: -1L) >= requestedAt
+            if (joined || (automatic && recent)) {
+                cache.getString("$key:result", null)?.let(UpdateInfo::fromJson)
+            } else {
+                checkLatestRelease(track).also { update ->
+                    cache.edit()
+                        .putLong("$key:time", System.currentTimeMillis())
+                        .putString("$key:result", update?.toJson())
+                        .apply()
+                    completedChecks[track] = SystemClock.elapsedRealtime()
+                }
+            }
+        }
     } catch (exception: Exception) {
         throw IOException(
             Application.application.getString(R.string.pxlnet_update_check_failed),

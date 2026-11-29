@@ -7,6 +7,7 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.Operation
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -20,14 +21,15 @@ import java.util.concurrent.TimeUnit
 class UpdateWorker(private val appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
 
     companion object {
-        private const val WORK_NAME = "AutoUpdate"
+        internal const val WORK_NAME = "AutoUpdate"
+        private const val UPDATE_INTERVAL_HOURS = 6L
         private const val TAG = "UpdateWorker"
 
-        fun schedule(context: Context) {
+        fun schedule(context: Context): Operation {
+            val manager = WorkManager.getInstance(context)
             if (!Settings.autoUpdateEnabled) {
-                WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
                 Log.d(TAG, "Auto update disabled, cancelled scheduled work")
-                return
+                return manager.cancelUniqueWork(WORK_NAME)
             }
 
             val constraints = Constraints.Builder()
@@ -36,19 +38,18 @@ class UpdateWorker(private val appContext: Context, params: WorkerParameters) : 
                 .build()
 
             val workRequest = PeriodicWorkRequestBuilder<UpdateWorker>(
-                24,
+                UPDATE_INTERVAL_HOURS,
                 TimeUnit.HOURS,
             )
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
                 .build()
 
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            return manager.enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 workRequest,
             )
-            Log.d(TAG, "Auto update scheduled")
         }
     }
 
@@ -65,7 +66,7 @@ class UpdateWorker(private val appContext: Context, params: WorkerParameters) : 
                 UpdateSource.FDROID -> checkFDroidUpdate(appContext)
                 UpdateSource.GITHUB -> {
                     val track = UpdateTrack.fromString(Settings.updateTrack)
-                    GitHubUpdateChecker().use { it.checkUpdate(track, Settings.githubToken) }
+                    GitHubUpdateChecker().use { it.checkUpdate(track, Settings.githubToken, automatic = true) }
                 }
             }
 

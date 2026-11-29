@@ -100,12 +100,12 @@ object Vendor : VendorInterface {
 
     override val updateSources = listOf(UpdateSource.GITHUB)
 
-    override fun checkUpdateAsync(): UpdateInfo? = when (UpdateSource.fromString(Settings.updateSource)) {
+    override fun checkUpdateAsync(automatic: Boolean): UpdateInfo? = when (UpdateSource.fromString(Settings.updateSource)) {
         UpdateSource.FDROID -> checkFDroidUpdate(Application.application)
         UpdateSource.GITHUB -> {
             val track = UpdateTrack.fromString(Settings.updateTrack)
             GitHubUpdateChecker().use { checker ->
-                checker.checkUpdate(track, Settings.githubToken)
+                checker.checkUpdate(track, Settings.githubToken, automatic)
             }
         }
     }
