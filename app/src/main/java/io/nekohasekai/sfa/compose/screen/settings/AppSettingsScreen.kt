@@ -1,5 +1,7 @@
 package io.nekohasekai.sfa.compose.screen.settings
 
+import io.nekohasekai.sfa.analytics.ConnectAnalytics
+
 import android.Manifest
 import android.app.LocaleConfig
 import android.app.NotificationChannel
@@ -162,6 +164,7 @@ fun AppSettingsScreen(
     }
 
     val context = LocalContext.current
+    val analyticsConsent by ConnectAnalytics.consent.collectAsState()
     val catEasterEgg = rememberPxlCatEasterEggState()
     var latencySource by remember { mutableStateOf(PxlLocalPreferences.latencySource(context)) }
     var guestBannerEnabled by remember { mutableStateOf(PxlLocalPreferences.isGuestBannerEnabled(context)) }
@@ -669,6 +672,33 @@ fun AppSettingsScreen(
                             popUpTo("dashboard") { inclusive = true }
                             launchSingleTop = true
                         }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                )
+
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.pxlnet_analytics_title)) },
+                    supportingContent = {
+                        Text(stringResource(
+                            if (analyticsConsent == ConnectAnalytics.Consent.Erasing) {
+                                R.string.pxlnet_analytics_erasing
+                            } else {
+                                R.string.pxlnet_analytics_summary
+                            },
+                        ))
+                    },
+                    leadingContent = { AppSettingsIcon(Icons.Outlined.Info) },
+                    trailingContent = {
+                        Switch(
+                            checked = analyticsConsent == ConnectAnalytics.Consent.On,
+                            enabled = analyticsConsent != ConnectAnalytics.Consent.Erasing,
+                            onCheckedChange = { enabled ->
+                                ConnectAnalytics.setEnabled(context.applicationContext, enabled)
+                                if (enabled) scope.launch {
+                                    ConnectAnalytics.reportForeground(context.applicationContext)
+                                }
+                            },
+                        )
                     },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 )

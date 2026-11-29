@@ -82,6 +82,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -126,6 +127,7 @@ import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.analytics.ConnectAnalytics
 import io.nekohasekai.sfa.bg.BoxService
 import io.nekohasekai.sfa.bg.CrashReportManager
 import io.nekohasekai.sfa.bg.OOMReportManager
@@ -281,6 +283,7 @@ class MainActivity :
         }
         enableEdgeToEdge()
         PxlUiPreferences.initialize(this)
+        ConnectAnalytics.restore(this)
 
         connection.reconnect()
         RemoteControlManager.restore()
@@ -326,6 +329,13 @@ class MainActivity :
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (ConnectAnalytics.consent.value == ConnectAnalytics.Consent.On) {
+            lifecycleScope.launch { ConnectAnalytics.reportForeground(applicationContext) }
+        }
     }
 
     fun reconnectServiceConnection() {
@@ -544,6 +554,21 @@ class MainActivity :
 
         // Snackbar state
         val snackbarHostState = remember { SnackbarHostState() }
+        LaunchedEffect(currentRoute) {
+            if (currentRoute == Screen.Dashboard.route) {
+                delay(1_500)
+                if (ConnectAnalytics.takePrompt(applicationContext) &&
+                    snackbarHostState.showSnackbar(
+                        message = getString(R.string.pxlnet_analytics_prompt),
+                        actionLabel = getString(R.string.pxlnet_analytics_enable),
+                        withDismissAction = true,
+                    ) == SnackbarResult.ActionPerformed
+                ) {
+                    ConnectAnalytics.setEnabled(applicationContext, true)
+                    ConnectAnalytics.reportForeground(applicationContext)
+                }
+            }
+        }
         // Error dialog state for UiEvent.ShowError
         var showErrorDialog by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf("") }

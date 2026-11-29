@@ -1270,4 +1270,9 @@
     <string name="pxl_email_telegram_conflict">This Telegram subscription is linked to another PXL ID.</string>
     <string name="pxl_email_telegram_code_rejected">The link code is invalid or expired. Request a new code in the bot.</string>
     <string name="pxl_email_link_submit">Link</string>
+    <string name="pxlnet_analytics_title">Usage statistics</string>
+    <string name="pxlnet_analytics_enable">Enable</string>
+    <string name="pxlnet_analytics_prompt">Count active installs? Connect shares a random install ID and app version.</string>
+    <string name="pxlnet_analytics_summary">Help count active installs. Connect sends a random installation ID and app version. Personal data and browsing activity are excluded. Usage days are kept for 90 days and installation records for up to a year after the last use. Turning this off requests deletion.</string>
+    <string name="pxlnet_analytics_erasing">Usage reporting is off. Deletion will finish once the service is reachable.</string>
 </resources>
