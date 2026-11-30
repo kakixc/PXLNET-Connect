@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -683,12 +684,14 @@ fun DashboardScreen(
     val showUpgradeIntroduction = themeIntroduction == PxlUiPreferences.ThemeIntroduction.OFFER &&
         uiState.profilesLoaded && (focus || autoGuideHandled) && !showOnboarding
     var showAnalyticsOffer by rememberSaveable { mutableStateOf(false) }
+    val homeListState = rememberLazyListState()
     val analyticsConsent by ConnectAnalytics.consent.collectAsState()
     val analyticsOfferReady = uiState.profilesLoaded && (focus || autoGuideHandled) &&
         !showOnboarding && !showUpgradeIntroduction
     LaunchedEffect(analyticsOfferReady) {
         if (analyticsOfferReady && ConnectAnalytics.takePrompt(context.applicationContext)) {
             showAnalyticsOffer = true
+            homeListState.requestScrollToItem(0)
         }
     }
     if (themeIntroductionReplay || showUpgradeIntroduction) {
@@ -898,6 +901,7 @@ fun DashboardScreen(
     }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
+            state = homeListState,
             modifier = (if (pinnedControls) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxSize())
                 .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 20.dp),
