@@ -94,7 +94,7 @@ internal fun InterfaceThemePicker(theme: InterfaceTheme, section: AppearanceSect
             FocusOptions(R.string.focus_home_layout, listOf(true to R.string.focus_mascot, false to R.string.focus_compact), appearance.mascot) {
                 PxlUiPreferences.setFocusAppearance(context, appearance.copy(mascot = it))
             }
-            FocusOptions(R.string.focus_details, listOf(
+            FocusOptions(if (theme == InterfaceTheme.TRIAL) R.string.focus_console_details else R.string.focus_details, listOf(
                 FocusDetails.ROUTING to R.string.focus_traffic,
                 FocusDetails.SUBSCRIPTION to R.string.focus_subscription,
                 FocusDetails.HIDDEN to R.string.focus_hidden,
@@ -104,6 +104,23 @@ internal fun InterfaceThemePicker(theme: InterfaceTheme, section: AppearanceSect
             FocusOptions(R.string.focus_navigation, listOf(true to R.string.focus_floating, false to R.string.focus_standard), appearance.floating) {
                 PxlUiPreferences.setFocusAppearance(context, appearance.copy(floating = it))
             }
+            val supportsBlur = PxlUiPreferences.supportsPanelBlur()
+            val canBlur = supportsBlur && appearance.floating
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.pxlnet_settings_navigation_blur)) },
+                supportingContent = {
+                    Text(stringResource(when {
+                        !supportsBlur -> R.string.pxlnet_settings_navigation_blur_device_unavailable
+                        !appearance.floating -> R.string.pxlnet_settings_navigation_blur_unavailable
+                        else -> R.string.pxlnet_settings_navigation_blur_summary
+                    }))
+                },
+                trailingContent = {
+                    Switch(checked = appearance.blurPanels && canBlur, enabled = canBlur, onCheckedChange = {
+                        PxlUiPreferences.setFocusAppearance(context, appearance.copy(blurPanels = it))
+                    })
+                },
+            )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.focus_speed_option)) },
                 trailingContent = {
@@ -151,5 +168,6 @@ internal fun InterfaceTheme.titleResource() = when (this) {
 
 internal fun InterfaceTheme.customizeResource() = when (this) {
     InterfaceTheme.CLASSIC -> R.string.focus_custom_classic
-    InterfaceTheme.FOCUS, InterfaceTheme.TRIAL -> R.string.focus_custom_focus
+    InterfaceTheme.FOCUS -> R.string.focus_custom_focus
+    InterfaceTheme.TRIAL -> R.string.focus_custom_console
 }

@@ -101,6 +101,7 @@
     <string name="pxlnet_settings_navigation_blur">Размытие панелей</string>
     <string name="pxlnet_settings_navigation_blur_summary">Размывать содержимое под плавающей и верхней панелями</string>
     <string name="pxlnet_settings_navigation_blur_unavailable">Доступно на Android 12 и новее, когда включена плавающая навигация</string>
+    <string name="pxlnet_settings_navigation_blur_device_unavailable">На этом устройстве у панелей сплошной фон</string>
     <string name="pxlnet_settings_subscription">Подписка</string>
     <string name="pxlnet_settings_advanced">Дополнительно</string>
     <string name="pxlnet_settings_developer_mode">Режим разработчика</string>

@@ -6,11 +6,13 @@
     <string name="focus_focus_preview">Сервер и подключение рядом</string>
     <string name="focus_custom_classic">Настроить «Классику»</string>
     <string name="focus_custom_focus">Настроить «Фокус»</string>
+    <string name="focus_custom_console">Настроить «Пульт»</string>
     <string name="focus_general">Общее оформление</string>
     <string name="focus_mascot">С маскотом</string>
     <string name="focus_compact">Компактный</string>
     <string name="focus_home_layout">Вид главной</string>
     <string name="focus_details">Под основной кнопкой</string>
+    <string name="focus_console_details">Блоки на главной</string>
     <string name="focus_traffic">Маршрутизация и DNS</string>
     <string name="focus_subscription">Подписка</string>
     <string name="focus_hidden">Скрыть</string>

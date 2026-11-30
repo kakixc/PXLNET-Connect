@@ -6,11 +6,13 @@
     <string name="focus_focus_preview">Server and connect together</string>
     <string name="focus_custom_classic">Customize Classic</string>
     <string name="focus_custom_focus">Customize Focus</string>
+    <string name="focus_custom_console">Customize Console</string>
     <string name="focus_general">Shared appearance</string>
     <string name="focus_mascot">With mascot</string>
     <string name="focus_compact">Compact</string>
     <string name="focus_home_layout">Home layout</string>
     <string name="focus_details">Below the connect button</string>
+    <string name="focus_console_details">Dashboard content</string>
     <string name="focus_traffic">Routing and DNS</string>
     <string name="focus_subscription">Subscription</string>
     <string name="focus_hidden">Hide</string>

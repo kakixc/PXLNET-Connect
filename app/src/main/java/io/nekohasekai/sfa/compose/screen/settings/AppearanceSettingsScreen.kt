@@ -269,15 +269,15 @@ fun AppearanceSettingsScreen(navController: NavController, section: AppearanceSe
                 AppearanceSwitchRow(
                     title = stringResource(R.string.pxlnet_settings_navigation_blur),
                     description = stringResource(
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && floatingNavigation) {
-                            R.string.pxlnet_settings_navigation_blur_summary
-                        } else {
-                            R.string.pxlnet_settings_navigation_blur_unavailable
+                        when {
+                            !PxlUiPreferences.supportsPanelBlur() -> R.string.pxlnet_settings_navigation_blur_device_unavailable
+                            !floatingNavigation -> R.string.pxlnet_settings_navigation_blur_unavailable
+                            else -> R.string.pxlnet_settings_navigation_blur_summary
                         },
                     ),
                     icon = Icons.Outlined.Animation,
-                    checked = navigationBlur,
-                    enabled = floatingNavigation && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                    checked = navigationBlur && floatingNavigation && PxlUiPreferences.supportsPanelBlur(),
+                    enabled = floatingNavigation && PxlUiPreferences.supportsPanelBlur(),
                     onChange = { PxlUiPreferences.setNavigationBlur(context, it) },
                 )
             }

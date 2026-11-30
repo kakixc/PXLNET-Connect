@@ -413,6 +413,7 @@
     <string name="pxlnet_settings_navigation_blur">Blurred panels</string>
     <string name="pxlnet_settings_navigation_blur_summary">Blur content behind the floating navigation and top bar</string>
     <string name="pxlnet_settings_navigation_blur_unavailable">Available on Android 12 and newer with floating navigation enabled</string>
+    <string name="pxlnet_settings_navigation_blur_device_unavailable">Panels use a solid background on this device</string>
     <string name="pxlnet_settings_subscription">Subscription</string>
     <string name="pxlnet_settings_advanced">Advanced</string>
     <string name="pxlnet_settings_developer_mode">Developer mode</string>
