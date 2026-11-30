@@ -125,6 +125,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.analytics.ConnectAnalytics
 import io.nekohasekai.sfa.compose.component.qr.QRScanSheet
 import io.nekohasekai.sfa.compose.screen.configuration.ProfileImportHandler
 import io.nekohasekai.sfa.compose.screen.qrscan.QRScanResult
@@ -681,6 +682,15 @@ fun DashboardScreen(
     }
     val showUpgradeIntroduction = themeIntroduction == PxlUiPreferences.ThemeIntroduction.OFFER &&
         uiState.profilesLoaded && (focus || autoGuideHandled) && !showOnboarding
+    var showAnalyticsOffer by rememberSaveable { mutableStateOf(false) }
+    val analyticsConsent by ConnectAnalytics.consent.collectAsState()
+    val analyticsOfferReady = uiState.profilesLoaded && (focus || autoGuideHandled) &&
+        !showOnboarding && !showUpgradeIntroduction
+    LaunchedEffect(analyticsOfferReady) {
+        if (analyticsOfferReady && ConnectAnalytics.takePrompt(context.applicationContext)) {
+            showAnalyticsOffer = true
+        }
+    }
     if (themeIntroductionReplay || showUpgradeIntroduction) {
         AlertDialog(
             onDismissRequest = ::closeThemeIntroduction,
@@ -894,6 +904,41 @@ fun DashboardScreen(
             contentPadding = PaddingValues(top = topBarInset + 16.dp, bottom = if (pinnedControls) 12.dp else floatingNavInset + 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (analyticsOfferReady && showAnalyticsOffer && analyticsConsent == ConnectAnalytics.Consent.Off) {
+                item(key = "installation-statistics-offer") {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        shape = RoundedCornerShape(24.dp),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(R.string.pxlnet_analytics_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                stringResource(R.string.pxlnet_analytics_prompt),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { showAnalyticsOffer = false }, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.pxlnet_analytics_skip))
+                                }
+                                Button(
+                                    onClick = {
+                                        ConnectAnalytics.setEnabled(context.applicationContext, true)
+                                        showAnalyticsOffer = false
+                                        importScope.launch { ConnectAnalytics.reportForeground(context.applicationContext) }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text(stringResource(R.string.pxlnet_analytics_enable)) }
+                            }
+                        }
+                    }
+                }
+            }
             if (focus) {
                 item(key = "focus-connection") {
                     FocusHomeControl(

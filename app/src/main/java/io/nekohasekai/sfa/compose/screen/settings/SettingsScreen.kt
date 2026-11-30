@@ -66,6 +66,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -290,12 +294,30 @@ fun SettingsScreen(navController: NavController, section: FocusSettingsSection? 
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }
+    val scrollState = rememberScrollState()
+    val background = MaterialTheme.colorScheme.background
     Column(
         modifier =
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
+            .background(background)
+            .drawWithContent {
+                drawContent()
+                if (section == null && scrollState.canScrollForward) {
+                    val fadeHeight = 24.dp.toPx().coerceAtMost(size.height)
+                    val start = size.height - fadeHeight
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            listOf(background.copy(alpha = 0f), background),
+                            startY = start,
+                            endY = size.height,
+                        ),
+                        topLeft = Offset(0f, start),
+                        size = Size(size.width, fadeHeight),
+                    )
+                }
+            }
+            .verticalScroll(scrollState)
             .padding(top = topBarInset + 8.dp, bottom = floatingNavInset + 8.dp),
     ) {
         if (section == null) {

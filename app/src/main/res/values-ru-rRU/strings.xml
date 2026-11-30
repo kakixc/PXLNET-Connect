@@ -1214,7 +1214,8 @@
     <string name="pxl_email_link_submit">Привязать</string>
     <string name="pxlnet_analytics_title">Статистика использования</string>
     <string name="pxlnet_analytics_enable">Включить</string>
-    <string name="pxlnet_analytics_prompt">Помочь посчитать активные установки? Отправим случайный ID и версию приложения.</string>
+    <string name="pxlnet_analytics_prompt">Помогите посчитать активные установки. Connect отправит случайный ID установки и версию приложения. Сбор можно отключить в настройках.</string>
+    <string name="pxlnet_analytics_skip">Пропустить</string>
     <string name="pxlnet_analytics_summary">Помогите посчитать активные установки. Connect отправляет случайный ID установки и версию приложения. Личные данные и историю трафика не собираем. Дни использования храним 90 дней, запись установки — до года с последнего запуска. При выключении отправляется запрос на удаление.</string>
     <string name="pxlnet_analytics_erasing">Отправка статистики отключена. Данные удалятся, когда сервис станет доступен.</string>
 </resources>
