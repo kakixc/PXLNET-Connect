@@ -18,6 +18,6 @@ internal enum class PhonePageChrome {
 internal fun phonePageChrome(route: String?, floatingNavigation: Boolean): PhonePageChrome = when {
     isNestedScreenRoute(route) -> PhonePageChrome.Nested
     !floatingNavigation -> PhonePageChrome.StandardNavigation
-    route in setOf("dashboard", "dns", "account", "settings") -> PhonePageChrome.FloatingOverlay
+    route in setOf("dashboard", "dns", "account") -> PhonePageChrome.FloatingOverlay
     else -> PhonePageChrome.FloatingNavigation
 }

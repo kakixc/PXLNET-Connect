@@ -5,11 +5,17 @@ import org.junit.Test
 
 class PhonePageChromeTest {
     @Test
-    fun settingsAndDnsRootsReserveTheirOwnFloatingNavigationSpace() {
-        for (route in listOf("settings", "dns", "account", "dashboard")) {
+    fun dashboardDnsAndAccountSupportFloatingOverlays() {
+        for (route in listOf("dns", "account", "dashboard")) {
             assertEquals(PhonePageChrome.FloatingOverlay, phonePageChrome(route, floatingNavigation = true))
             assertEquals(PhonePageChrome.StandardNavigation, phonePageChrome(route, floatingNavigation = false))
         }
+    }
+
+    @Test
+    fun settingsKeepScrollableContentAboveEitherNavigationBar() {
+        assertEquals(PhonePageChrome.FloatingNavigation, phonePageChrome("settings", floatingNavigation = true))
+        assertEquals(PhonePageChrome.StandardNavigation, phonePageChrome("settings", floatingNavigation = false))
     }
 
     @Test
