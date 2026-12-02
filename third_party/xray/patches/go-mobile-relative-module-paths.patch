@@ -1,0 +1,31 @@
+diff --git a/cmd/gomobile/bind.go b/cmd/gomobile/bind.go
+--- a/cmd/gomobile/bind.go
++++ b/cmd/gomobile/bind.go
+@@ -337,6 +337,27 @@ func writeGoMod(dir, targetPlatform, targetArch string) error {
+ 		if f == nil {
+ 			return nil
+ 		}
++		// Go records the replacement in the binary's build info, even with -trimpath.
++		base, err := filepath.Abs(dir)
++		if err != nil {
++			return err
++		}
++		for _, replacement := range f.Replace {
++			if !filepath.IsAbs(replacement.New.Path) {
++				continue
++			}
++			relative, err := filepath.Rel(base, replacement.New.Path)
++			if err != nil {
++				return err
++			}
++			relative = filepath.ToSlash(relative)
++			if !strings.HasPrefix(relative, "../") {
++				relative = "./" + relative
++			}
++			if err := f.AddReplace(replacement.Old.Path, replacement.Old.Version, relative, ""); err != nil {
++				return err
++			}
++		}
+ 		bs, err := f.Format()
+ 		if err != nil {
+ 			return err

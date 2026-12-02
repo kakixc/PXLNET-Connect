@@ -27,5 +27,6 @@
         'patches/xray-core-fail-closed-vpn-protector.patch',
         'patches/android-lib-xray-fail-closed-controller.patch',
         'patches/go-mobile-xray-relocation.patch'
+        'patches/go-mobile-relative-module-paths.patch'
     )
 }

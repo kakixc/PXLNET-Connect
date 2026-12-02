@@ -137,7 +137,8 @@ $MobileRoot = Get-PinnedSource 'GoMobile'
 $xrayPatch = Join-Path $PSScriptRoot 'patches/xray-core-fail-closed-vpn-protector.patch'
 $androidPatch = Join-Path $PSScriptRoot 'patches/android-lib-xray-fail-closed-controller.patch'
 $mobilePatch = Join-Path $PSScriptRoot 'patches/go-mobile-xray-relocation.patch'
-foreach ($patch in @($xrayPatch, $androidPatch, $mobilePatch)) {
+$modulePathsPatch = Join-Path $PSScriptRoot 'patches/go-mobile-relative-module-paths.patch'
+foreach ($patch in @($xrayPatch, $androidPatch, $mobilePatch, $modulePathsPatch)) {
     if (-not (Test-Path -LiteralPath $patch)) { Fail "patch is missing: $patch" }
 }
 Invoke-Checked 'verify Xray fail-closed patch' { git -C $XrayRoot apply --check --whitespace=error $xrayPatch }
@@ -146,6 +147,8 @@ Invoke-Checked 'verify Android controller patch' { git -C $AndroidLibRoot apply 
 Invoke-Checked 'apply Android controller patch' { git -C $AndroidLibRoot apply --whitespace=error $androidPatch }
 Invoke-Checked 'verify gomobile relocation patch' { git -C $MobileRoot apply --check --unidiff-zero --whitespace=error $mobilePatch }
 Invoke-Checked 'apply gomobile relocation patch' { git -C $MobileRoot apply --unidiff-zero --whitespace=error $mobilePatch }
+Invoke-Checked 'verify private paths patch' { git -C $MobileRoot apply --check --whitespace=error $modulePathsPatch }
+Invoke-Checked 'apply private paths patch' { git -C $MobileRoot apply --whitespace=error $modulePathsPatch }
 $probeOverlays = @(
     @{ Source = 'patches/pxlnet_xhttp_probe_core.go'; Target = (Join-Path $XrayRoot 'transport/internet/splithttp/pxlnet_probe.go') },
     @{ Source = 'patches/pxlnet_xhttp_probe_binding.go'; Target = (Join-Path $AndroidLibRoot 'pxlnet_probe.go') }
@@ -183,8 +186,20 @@ try {
     Invoke-Checked 'point Android library at patched go-mobile source' { & $GoExe mod edit "-replace=golang.org/x/mobile=$MobileRoot" }
     $aarPath = Join-Path $OutputRoot 'pxlnet-xray.aar'
     $target = 'android/arm,android/arm64,android/386,android/amd64'
-    Invoke-Checked 'build four-ABI Xray AAR' {
-        & (Join-Path $BinRoot 'gomobile.exe') bind "-target=$target" "-androidapi=$($Manifest.Toolchain.AndroidApi)" -trimpath '-ldflags=-s -w -buildid= -checklinkname=0' -o $aarPath ./
+    $mobileTemp = Join-Path $RunRoot 'tmp'
+    New-Item -ItemType Directory -Path $mobileTemp | Out-Null
+    $previousTemp = $env:TEMP
+    $previousTmp = $env:TMP
+    try {
+        # Generated modules must share the source root so relative paths contain no user directory.
+        $env:TEMP = $mobileTemp
+        $env:TMP = $mobileTemp
+        Invoke-Checked 'build four-ABI Xray AAR' {
+            & (Join-Path $BinRoot 'gomobile.exe') bind "-target=$target" "-androidapi=$($Manifest.Toolchain.AndroidApi)" -trimpath '-ldflags=-s -w -buildid= -checklinkname=0' -o $aarPath ./
+        }
+    } finally {
+        $env:TEMP = $previousTemp
+        $env:TMP = $previousTmp
     }
 } finally {
     Pop-Location
