@@ -694,20 +694,11 @@ fun AppSettingsScreen(
 
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.pxlnet_analytics_title)) },
-                    supportingContent = {
-                        Text(stringResource(
-                            if (analyticsConsent == ConnectAnalytics.Consent.Erasing) {
-                                R.string.pxlnet_analytics_erasing
-                            } else {
-                                R.string.pxlnet_analytics_summary
-                            },
-                        ))
-                    },
+                    supportingContent = { Text(stringResource(R.string.pxlnet_analytics_summary)) },
                     leadingContent = { AppSettingsIcon(Icons.Outlined.Info) },
                     trailingContent = {
                         Switch(
                             checked = analyticsConsent == ConnectAnalytics.Consent.On,
-                            enabled = analyticsConsent != ConnectAnalytics.Consent.Erasing,
                             onCheckedChange = { enabled ->
                                 ConnectAnalytics.setEnabled(context.applicationContext, enabled)
                                 if (enabled) scope.launch {
