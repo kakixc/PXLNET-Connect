@@ -7,16 +7,21 @@ import io.nekohasekai.sfa.compose.component.pxlPressMotion
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.utils.PxlMascotSettings
 import io.nekohasekai.sfa.utils.PxlUiPreferences
 import io.nekohasekai.sfa.utils.PxlUiPreferences.InterfaceTheme
 import io.nekohasekai.sfa.utils.PxlUiPreferences.FocusDetails
@@ -27,6 +32,7 @@ enum class AppearanceSection { ALL, THEME, CUSTOMIZE, SHARED }
 internal fun InterfaceThemePicker(theme: InterfaceTheme, section: AppearanceSection, classicSettings: @Composable () -> Unit) {
     val context = LocalContext.current
     val appearance by PxlUiPreferences.focusAppearance.collectAsState()
+    val mascotAnimations by PxlMascotSettings.animationsEnabled.collectAsState()
     var expanded by rememberSaveable { mutableStateOf(false) }
     var pendingName by rememberSaveable { mutableStateOf<String?>(null) }
     val pending = InterfaceTheme.entries.firstOrNull { it.name == pendingName } ?: theme
@@ -83,42 +89,51 @@ internal fun InterfaceThemePicker(theme: InterfaceTheme, section: AppearanceSect
             modifier = Modifier.fillMaxWidth().pxlPressMotion(),
         ) { Text(stringResource(R.string.focus_apply_theme)) }
     }
-    if (choosing) OutlinedButton(
+    if (choosing && pending == theme) OutlinedButton(
         onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth().pxlPressMotion(),
     ) { Text(stringResource(theme.customizeResource())) }
-    val showCustomization = section == AppearanceSection.CUSTOMIZE || (choosing && expanded)
+    val showCustomization = section == AppearanceSection.CUSTOMIZE || (choosing && expanded && pending == theme)
     AnimatedVisibility(showCustomization && theme == InterfaceTheme.CLASSIC) { Column { classicSettings() } }
     AnimatedVisibility(showCustomization && theme != InterfaceTheme.CLASSIC) {
         Column(Modifier.padding(vertical = 8.dp)) {
-            FocusOptions(R.string.focus_home_layout, listOf(true to R.string.focus_mascot, false to R.string.focus_compact), appearance.mascot) {
-                PxlUiPreferences.setFocusAppearance(context, appearance.copy(mascot = it))
+            FocusOptions(
+                R.string.focus_home_layout,
+                listOf(true to R.string.focus_mascot, false to R.string.focus_compact),
+                appearance.mascot,
+                onSelect = { PxlUiPreferences.setFocusAppearance(context, appearance.copy(mascot = it)) },
+            ) {
+                if (appearance.mascot) {
+                    AppearanceSwitchRow(
+                        title = stringResource(R.string.pxlnet_mascot_animations_title),
+                        description = stringResource(R.string.pxlnet_mascot_animations_description),
+                        icon = Icons.Outlined.Animation,
+                        checked = mascotAnimations,
+                        onChange = PxlMascotSettings::setAnimationsEnabled,
+                    )
+                }
+                AppearanceSwitchRow(
+                    title = stringResource(R.string.focus_speed_option),
+                    icon = Icons.Outlined.Speed,
+                    checked = appearance.showSpeed,
+                    onChange = { PxlUiPreferences.setFocusAppearance(context, appearance.copy(showSpeed = it)) },
+                )
             }
-            FocusOptions(R.string.focus_details, listOf(
+            FocusOptions(if (theme == InterfaceTheme.TRIAL) R.string.focus_console_details else R.string.focus_details, listOf(
                 FocusDetails.ROUTING to R.string.focus_traffic,
                 FocusDetails.SUBSCRIPTION to R.string.focus_subscription,
                 FocusDetails.HIDDEN to R.string.focus_hidden,
-            ), appearance.details) {
+            ), appearance.details, onSelect = {
                 PxlUiPreferences.setFocusAppearance(context, appearance.copy(details = it))
-            }
-            FocusOptions(R.string.focus_navigation, listOf(true to R.string.focus_floating, false to R.string.focus_standard), appearance.floating) {
-                PxlUiPreferences.setFocusAppearance(context, appearance.copy(floating = it))
-            }
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.focus_speed_option)) },
-                trailingContent = {
-                    Switch(checked = appearance.showSpeed, onCheckedChange = {
-                        PxlUiPreferences.setFocusAppearance(context, appearance.copy(showSpeed = it))
-                    })
-                },
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.focus_label_option)) },
-                trailingContent = {
-                    Switch(checked = appearance.showNavLabels, onCheckedChange = {
-                        PxlUiPreferences.setFocusAppearance(context, appearance.copy(showNavLabels = it))
-                    })
-                },
+            })
+            ThemeNavigationSettings(
+                floating = appearance.floating,
+                labels = appearance.showNavLabels,
+                blur = appearance.blurPanels,
+                onFloatingChange = { PxlUiPreferences.setFocusAppearance(context, appearance.copy(floating = it)) },
+                onLabelsChange = { PxlUiPreferences.setFocusAppearance(context, appearance.copy(showNavLabels = it)) },
+                onBlurChange = { PxlUiPreferences.setFocusAppearance(context, appearance.copy(blurPanels = it)) },
+                labelsAvailable = true,
             )
             TextButton(onClick = { PxlUiPreferences.setFocusAppearance(context, PxlUiPreferences.FocusAppearance()) }, modifier = Modifier.pxlPressMotion()) {
                 Text(stringResource(R.string.focus_reset))
@@ -129,16 +144,23 @@ internal fun InterfaceThemePicker(theme: InterfaceTheme, section: AppearanceSect
 }
 
 @Composable
-private fun <T> FocusOptions(title: Int, options: List<Pair<T, Int>>, current: T, onSelect: (T) -> Unit) {
-    Text(stringResource(title), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
-    options.forEach { (value, label) ->
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).pxlPressMotion(pressedScale = 0.98f).selectable(value == current, role = Role.RadioButton) { onSelect(value) },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected = value == current, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
-            Text(stringResource(label))
+private fun <T> FocusOptions(
+    title: Int,
+    options: List<Pair<T, Int>>,
+    current: T,
+    onSelect: (T) -> Unit,
+    additionalSettings: @Composable () -> Unit = {},
+) {
+    AppearanceSettingGroup(title) {
+        options.forEach { (value, label) ->
+            ListItem(
+                headlineContent = { Text(stringResource(label)) },
+                trailingContent = { RadioButton(selected = value == current, onClick = null) },
+                modifier = Modifier.selectable(value == current, role = Role.RadioButton) { onSelect(value) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
         }
+        additionalSettings()
     }
 }
 
@@ -151,5 +173,6 @@ internal fun InterfaceTheme.titleResource() = when (this) {
 
 internal fun InterfaceTheme.customizeResource() = when (this) {
     InterfaceTheme.CLASSIC -> R.string.focus_custom_classic
-    InterfaceTheme.FOCUS, InterfaceTheme.TRIAL -> R.string.focus_custom_focus
+    InterfaceTheme.FOCUS -> R.string.focus_custom_focus
+    InterfaceTheme.TRIAL -> R.string.focus_custom_console
 }

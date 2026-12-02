@@ -413,6 +413,7 @@
     <string name="pxlnet_settings_navigation_blur">Blurred panels</string>
     <string name="pxlnet_settings_navigation_blur_summary">Blur content behind the floating navigation and top bar</string>
     <string name="pxlnet_settings_navigation_blur_unavailable">Available on Android 12 and newer with floating navigation enabled</string>
+    <string name="pxlnet_settings_navigation_blur_device_unavailable">Panels use a solid background on this device</string>
     <string name="pxlnet_settings_subscription">Subscription</string>
     <string name="pxlnet_settings_advanced">Advanced</string>
     <string name="pxlnet_settings_developer_mode">Developer mode</string>
@@ -1270,4 +1271,10 @@
     <string name="pxl_email_telegram_conflict">This Telegram subscription is linked to another PXL ID.</string>
     <string name="pxl_email_telegram_code_rejected">The link code is invalid or expired. Request a new code in the bot.</string>
     <string name="pxl_email_link_submit">Link</string>
+    <string name="pxlnet_analytics_title">Usage statistics</string>
+    <string name="pxlnet_analytics_enable">Enable</string>
+    <string name="pxlnet_analytics_prompt">Help count active installs. Connect sends a random installation ID and app version. You can turn this off in settings.</string>
+    <string name="pxlnet_analytics_skip">Skip</string>
+    <string name="pxlnet_analytics_summary">Help count active installs. Connect sends a random installation ID and app version. Personal data and browsing activity are excluded. Usage days are kept for 90 days and installation records for up to a year after the last use. Turning this off requests deletion.</string>
+    <string name="pxlnet_analytics_erasing">Usage reporting is off. Deletion will finish once the service is reachable.</string>
 </resources>

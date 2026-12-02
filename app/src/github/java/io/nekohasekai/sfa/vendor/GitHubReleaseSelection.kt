@@ -8,11 +8,13 @@ import kotlinx.serialization.json.Json
 /** Selects a complete published release. GitHub's /releases/latest excludes prereleases. */
 internal object GitHubReleaseSelection {
     private val json = Json { ignoreUnknownKeys = true }
+    private val sha256Pattern = Regex("sha256:([0-9a-f]{64})", RegexOption.IGNORE_CASE)
 
     @Serializable
     private data class Asset(
         val name: String,
         @SerialName("browser_download_url") val downloadUrl: String,
+        val digest: String? = null,
     )
 
     @Serializable
@@ -32,6 +34,7 @@ internal object GitHubReleaseSelection {
         val pageUrl: String,
         val prerelease: Boolean,
         val releaseNotes: String?,
+        val apkSha256: String?,
     )
 
     fun select(
@@ -65,6 +68,7 @@ internal object GitHubReleaseSelection {
                 release.pageUrl,
                 release.prerelease || betaVersion,
                 release.body?.take(12_000)?.takeIf(String::isNotBlank),
+                apk.digest?.let { sha256Pattern.matchEntire(it)?.groupValues?.get(1) },
             )
         }
         .maxWithOrNull { a, b ->

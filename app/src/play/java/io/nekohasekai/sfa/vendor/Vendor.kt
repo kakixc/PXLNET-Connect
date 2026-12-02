@@ -92,5 +92,5 @@ object Vendor : VendorInterface {
         }
     }
 
-    override fun checkUpdateAsync(): UpdateInfo? = null
+    override fun checkUpdateAsync(automatic: Boolean): UpdateInfo? = null
 }

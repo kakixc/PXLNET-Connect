@@ -126,6 +126,7 @@ import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.analytics.ConnectAnalytics
 import io.nekohasekai.sfa.bg.BoxService
 import io.nekohasekai.sfa.bg.CrashReportManager
 import io.nekohasekai.sfa.bg.OOMReportManager
@@ -182,13 +183,15 @@ import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.ktx.hasPermission
 import io.nekohasekai.sfa.ktx.launchCustomTab
-import io.nekohasekai.sfa.update.UpdateState
 import io.nekohasekai.sfa.update.UpdateInfo
+import io.nekohasekai.sfa.update.UpdateSource
+import io.nekohasekai.sfa.update.UpdateState
 import io.nekohasekai.sfa.utils.PxlDeveloperMode
 import io.nekohasekai.sfa.utils.PxlLocalPreferences
 import io.nekohasekai.sfa.utils.PxlUiPreferences
 import io.nekohasekai.sfa.utils.RemoteControlManager
 import io.nekohasekai.sfa.utils.SubscriptionInfoStore
+import io.nekohasekai.sfa.vendor.UpdateNotification
 import io.nekohasekai.sfa.vendor.Vendor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -279,6 +282,7 @@ class MainActivity :
         }
         enableEdgeToEdge()
         PxlUiPreferences.initialize(this)
+        ConnectAnalytics.restore(this)
 
         connection.reconnect()
         RemoteControlManager.restore()
@@ -292,8 +296,13 @@ class MainActivity :
         if (Settings.checkUpdateEnabled) {
             lifecycleScope.launch(Dispatchers.IO) {
                 try {
-                    val updateInfo = Vendor.checkUpdateAsync()
+                    val updateInfo = Vendor.checkUpdateAsync(automatic = true)
                     UpdateState.setUpdate(updateInfo)
+                    if (Settings.autoUpdateEnabled && updateInfo != null &&
+                        UpdateSource.fromString(Settings.updateSource) == UpdateSource.GITHUB
+                    ) {
+                        UpdateNotification.showIfDue(this@MainActivity, updateInfo)
+                    }
                     Vendor.scheduleUpdatePreDownload(this@MainActivity, updateInfo)
                 } catch (_: Exception) {
                     // Keep a cached, still-newer release visible while offline.
@@ -319,6 +328,13 @@ class MainActivity :
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (ConnectAnalytics.consent.value == ConnectAnalytics.Consent.On) {
+            lifecycleScope.launch { ConnectAnalytics.reportForeground(applicationContext) }
+        }
     }
 
     fun reconnectServiceConnection() {
@@ -527,7 +543,8 @@ class MainActivity :
             focusAppearance.floating
         } else classicFloatingNavigation
         val classicNavigationBlur by PxlUiPreferences.navigationBlur.collectAsState()
-        val navigationBlur = interfaceTheme != PxlUiPreferences.InterfaceTheme.CLASSIC || classicNavigationBlur
+        val navigationBlur = PxlUiPreferences.supportsPanelBlur() &&
+            if (interfaceTheme == PxlUiPreferences.InterfaceTheme.CLASSIC) classicNavigationBlur else focusAppearance.blurPanels
         val classicNavigationLabels by PxlUiPreferences.floatingNavigationLabels.collectAsState()
         val focusInterface = interfaceTheme != PxlUiPreferences.InterfaceTheme.CLASSIC
         val floatingNavigationLabels = if (focusInterface) focusAppearance.showNavLabels else classicNavigationLabels
@@ -835,22 +852,7 @@ class MainActivity :
             )
         }
 
-        // Handle update available dialog
         val updateInfo by UpdateState.updateInfo
-        val shouldShowUpdateDialog = updateInfo != null &&
-            updateInfo!!.versionCode > Settings.lastShownUpdateVersion
-        var showUpdateDialog by remember { mutableStateOf(true) }
-        LaunchedEffect(updateInfo?.versionCode) {
-            if ((updateInfo?.versionCode ?: 0) > Settings.lastShownUpdateVersion) {
-                showUpdateDialog = true
-            }
-        }
-        LaunchedEffect(pendingOpenUpdateDetails) {
-            if (pendingOpenUpdateDetails) showUpdateDialog = true
-        }
-        LaunchedEffect(showUpdatePreview) {
-            if (showUpdatePreview) showUpdateDialog = false
-        }
 
         // Download dialog state
         var showDownloadDialog by remember { mutableStateOf(false) }
@@ -873,32 +875,16 @@ class MainActivity :
             )
         }
 
-        if (!showUpdatePreview && showUpdateDialog && updateInfo != null &&
-            (shouldShowUpdateDialog || pendingOpenUpdateDetails)
-        ) {
+        if (!showUpdatePreview && pendingOpenUpdateDetails && updateInfo != null) {
             UpdateAvailableDialog(
                 updateInfo = updateInfo!!,
                 onDismiss = {
-                    Settings.lastShownUpdateVersion = updateInfo!!.versionCode
-                    showUpdateDialog = false
                     pendingOpenUpdateDetails = false
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = getString(R.string.pxlnet_update_later_hint),
-                            actionLabel = getString(R.string.pxlnet_update_settings_action),
-                            duration = androidx.compose.material3.SnackbarDuration.Short,
-                        )
-                        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                            navController.navigate("settings/app") { launchSingleTop = true }
-                        }
-                    }
                 },
                 onUpdate = {
                     if (!Vendor.ensureUpdateInstallPermission(this@MainActivity)) {
                         return@UpdateAvailableDialog
                     }
-                    Settings.lastShownUpdateVersion = updateInfo!!.versionCode
-                    showUpdateDialog = false
                     pendingOpenUpdateDetails = false
                     showDownloadDialog = true
                     downloadError = null
@@ -1232,7 +1218,7 @@ class MainActivity :
                 val route = entry.destination.route
                 val chrome = phonePageChrome(route, floatingNavigation)
                 val hasFloatingOverlay = chrome == PhonePageChrome.FloatingOverlay
-                val rootGlass = hasFloatingOverlay && navigationBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                val rootGlass = hasFloatingOverlay && navigationBlur
                 var topBarHeightPx by remember(entry) { mutableIntStateOf(0) }
                 val topInset = if (rootGlass) {
                     if (topBarHeightPx > 0) with(density) { topBarHeightPx.toDp() } else 64.dp + statusBarInset
@@ -1252,8 +1238,8 @@ class MainActivity :
                 } else null
                 val destinationTopBar = topBarState.value.lastOrNull { it.owner === entry }?.content
                 val glassSurface = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                val canBlur = floatingNavigation && navigationBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    visibleBottomNavigationScreens.any { it.route == entry.destination.route }
+                val canBlur = floatingNavigation && navigationBlur &&
+                    visibleBottomNavigationScreens.any { it.route == route }
                 CompositionLocalProvider(
                     LocalPxlTopBarOverlay provides rootGlass,
                     LocalPxlTopBarInset provides topInset,
@@ -1322,6 +1308,7 @@ class MainActivity :
                     newProfileArgs = newProfileArgs,
                     onClearNewProfileArgs = { newProfileArgs = NewProfileArgs() },
                     onOpenNewProfile = openNewProfile,
+                    onOpenUpdateDetails = { pendingOpenUpdateDetails = true },
                     dashboardViewModel = dashboardViewModel,
                     logViewModel = logViewModel,
                     groupsViewModel = groupsViewModel,
@@ -1639,9 +1626,8 @@ class MainActivity :
                             ) + fadeOut(animationSpec = tween(120)),
                             label = "floating-navigation",
                         ) {
-                            val canBlurNavigation = navigationBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                             val capsuleShape = RoundedCornerShape(36.dp)
-                            val capsuleSurface = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                            val capsuleBackground = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .padding(start = 16.dp, end = 16.dp, bottom = navigationBarInset + 12.dp)
@@ -1649,8 +1635,8 @@ class MainActivity :
                                     .onSizeChanged { floatingNavHeightPx = it.height }
                                     .clip(capsuleShape)
                                     .then(
-                                        if (canBlurNavigation) Modifier.hazeEffect(hazeState) {
-                                            backgroundColor = capsuleSurface
+                                        if (navigationBlur) Modifier.hazeEffect(hazeState) {
+                                            backgroundColor = capsuleBackground
                                             blurRadius = 22.dp
                                         } else Modifier.background(MaterialTheme.colorScheme.surface),
                                     )

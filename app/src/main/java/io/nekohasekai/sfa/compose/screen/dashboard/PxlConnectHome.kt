@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -125,6 +126,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.analytics.ConnectAnalytics
+import io.nekohasekai.sfa.update.UpdateState
 import io.nekohasekai.sfa.compose.component.qr.QRScanSheet
 import io.nekohasekai.sfa.compose.screen.configuration.ProfileImportHandler
 import io.nekohasekai.sfa.compose.screen.qrscan.QRScanResult
@@ -199,10 +202,12 @@ fun DashboardScreen(
     onOpenAppRouting: () -> Unit = {},
     onOpenDns: () -> Unit = {},
     onOpenPersonalization: () -> Unit = {},
+    onOpenUpdateDetails: () -> Unit = {},
     viewModel: DashboardViewModel = viewModel(),
     groupsViewModel: GroupsViewModel? = null,
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val availableUpdate by UpdateState.updateInfo
     val interfaceTheme by PxlUiPreferences.interfaceTheme.collectAsState()
     val themeIntroduction by PxlUiPreferences.themeIntroduction.collectAsState()
     val themeIntroductionReplay by PxlUiPreferences.themeIntroductionReplay.collectAsState()
@@ -383,8 +388,6 @@ fun DashboardScreen(
     val hasProfile = uiState.selectedProfileId > 0
     val profileUpdatedAtMillis = uiState.profiles.firstOrNull { it.id == uiState.selectedProfileId }
         ?.typed?.lastUpdated?.time ?: 0L
-    var healthCheckTimedOut by remember { mutableStateOf(false) }
-    val selectedServerReachable = (selectedItem?.delay ?: 0) > 0
 
     LaunchedEffect(serviceStatus, selectedServer, showServerPicker, pickerProbeRequested, latencySource, probeRevision, probeNetworkId,
         uiState.selectedProfileId, profileUpdatedAtMillis, manualChoices.map { it.tag }, selectedProbeTag, autoProbeTags) {
@@ -442,36 +445,32 @@ fun DashboardScreen(
         }
     }
 
-    var focusHealthRevision by remember { mutableIntStateOf(0) }
-    LaunchedEffect(serviceStatus, selector?.tag, selectedServer, focusHealthRevision) {
-        healthCheckTimedOut = false
-        if (serviceStatus == Status.Started && selector != null) {
-            // Delay samples can briefly alternate between zero and positive as
-            // URLTest updates arrive. Keep one deadline per selected server so
-            // that this screen cannot stay in "Checking" indefinitely.
-            if (!selectedServerReachable) {
-                delay(600)
-                resolvedGroupsViewModel.urlTest(selector.tag)
-                delay(5_000)
-                resolvedGroupsViewModel.urlTest(selector.tag)
-                delay(4_000)
-            }
-            healthCheckTimedOut = true
+    val probeGroup = selector?.tag?.takeIf { serviceStatus == Status.Started && selectedItem != null }
+    val selectedDelay = if (serverRegion(selectedServer) == ServerRegion.AUTO) {
+        groupsState.groups.asSequence().flatMap { it.items.asSequence() }
+            .firstOrNull { it.tag == selectedProbeTag && it.urlTestDelay > 0 }?.urlTestDelay
+    } else {
+        selectedItem?.delay
+    }
+    var healthCheckTimedOut by remember(probeGroup, selectedServer, uiState.selectedProfileId) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(probeGroup, selectedServer, uiState.selectedProfileId) {
+        val group = probeGroup ?: return@LaunchedEffect
+        // This is a deadline for the on-screen wait. Late samples can still confirm access.
+        if ((selectedDelay ?: 0) <= 0) {
+            resolvedGroupsViewModel.urlTest(group)
+            delay(2_500)
         }
+        healthCheckTimedOut = true
     }
 
-    val reachability = when {
-        serviceStatus != Status.Started || selectedItem == null -> ConnectionReachability.Unknown
-        (selectedItem.delay ?: 0) > 0 -> ConnectionReachability.Reachable
-        healthCheckTimedOut -> ConnectionReachability.Unreachable
-        else -> ConnectionReachability.Checking
-    }
+    val reachability = connectionReachability(probeGroup != null, selectedDelay, healthCheckTimedOut)
     val dnsOnlyActive = PxlDnsProfiles.enabled(context) && serviceStatus == Status.Started && PxlDnsProfiles.activeMode(context) == PxlDnsTileMode.DNS_ONLY
     val displayedServiceStatus = if (subscriptionInactive || dnsOnlyActive) Status.Stopped else serviceStatus
     val connectionState = connectionPresentationState(
         serviceStatus = displayedServiceStatus,
         isSwitchingServer = uiState.switchingServerTag != null,
-        reachability = reachability,
     )
     val selectedProbe = serverProbeResults[selectedProbeTag]
     val pickerShowingServerProbes = pickerProbeRequested || latencySource == PxlLatencySource.VPN_SERVER ||
@@ -681,6 +680,17 @@ fun DashboardScreen(
     }
     val showUpgradeIntroduction = themeIntroduction == PxlUiPreferences.ThemeIntroduction.OFFER &&
         uiState.profilesLoaded && (focus || autoGuideHandled) && !showOnboarding
+    var showAnalyticsOffer by rememberSaveable { mutableStateOf(false) }
+    val homeListState = rememberLazyListState()
+    val analyticsConsent by ConnectAnalytics.consent.collectAsState()
+    val analyticsOfferReady = uiState.profilesLoaded && (focus || autoGuideHandled) &&
+        !showOnboarding && !showUpgradeIntroduction
+    LaunchedEffect(analyticsOfferReady) {
+        if (analyticsOfferReady && ConnectAnalytics.takePrompt(context.applicationContext)) {
+            showAnalyticsOffer = true
+            homeListState.requestScrollToItem(0)
+        }
+    }
     if (themeIntroductionReplay || showUpgradeIntroduction) {
         AlertDialog(
             onDismissRequest = ::closeThemeIntroduction,
@@ -746,9 +756,8 @@ fun DashboardScreen(
                             ConnectionPresentationState.Connected -> when (reachability) {
                                 ConnectionReachability.Reachable -> stringResource(R.string.pxlnet_connection_works)
                                 ConnectionReachability.Checking -> stringResource(R.string.pxlnet_checking_availability)
-                                else -> stringResource(R.string.pxlnet_vpn_changing)
+                                ConnectionReachability.Unknown -> stringResource(R.string.pxlnet_status_connected)
                             }
-                            ConnectionPresentationState.Error -> stringResource(R.string.pxlnet_server_not_responding)
                             ConnectionPresentationState.Switching -> stringResource(R.string.pxlnet_vpn_changing)
                             ConnectionPresentationState.Connecting,
                             ConnectionPresentationState.Disconnecting -> stringResource(R.string.pxlnet_vpn_changing)
@@ -888,12 +897,66 @@ fun DashboardScreen(
     }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
+            state = homeListState,
             modifier = (if (pinnedControls) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxSize())
                 .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 20.dp),
             contentPadding = PaddingValues(top = topBarInset + 16.dp, bottom = if (pinnedControls) 12.dp else floatingNavInset + 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            availableUpdate?.let { update ->
+                item(key = "available-update") {
+                    Card(
+                        onClick = onOpenUpdateDetails,
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.pxlnet_update_available_title)) },
+                            supportingContent = { Text(stringResource(R.string.pxlnet_update_version, update.versionName)) },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
+                }
+            }
+            if (analyticsOfferReady && showAnalyticsOffer && analyticsConsent == ConnectAnalytics.Consent.Off) {
+                item(key = "installation-statistics-offer") {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        shape = RoundedCornerShape(24.dp),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(R.string.pxlnet_analytics_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                stringResource(R.string.pxlnet_analytics_prompt),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { showAnalyticsOffer = false }, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.pxlnet_analytics_skip))
+                                }
+                                Button(
+                                    onClick = {
+                                        ConnectAnalytics.setEnabled(context.applicationContext, true)
+                                        showAnalyticsOffer = false
+                                        importScope.launch { ConnectAnalytics.reportForeground(context.applicationContext) }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text(stringResource(R.string.pxlnet_analytics_enable)) }
+                            }
+                        }
+                    }
+                }
+            }
             if (focus) {
                 item(key = "focus-connection") {
                     FocusHomeControl(
@@ -909,7 +972,6 @@ fun DashboardScreen(
                         serverProtocol = consoleProtocol,
                         onChooseServer = chooseServer,
                         onConnect = focusConnect,
-                        onRetry = selector?.tag?.let { { focusHealthRevision++ } },
                         onOpenDns = onOpenDns,
                         onImport = { showImportChoices = true },
                         onLogin = if (!uiState.hasTelegramSession && !uiState.telegramLoginPending) viewModel::startTelegramLogin else null,
@@ -1480,10 +1542,9 @@ private fun PxlCatCharacter(
     }
     val reaction = if (reactionVisible) (reactionCount - 1) % 3 else -1
     val happy = focusReachability == ConnectionReachability.Reachable && state == ConnectionPresentationState.Connected
-    val puzzled = focusReachability == ConnectionReachability.Unreachable
     val concentrating = focusReachability == ConnectionReachability.Checking
     val waving = reaction == 1
-    val surprised = reaction == 2 || (puzzled && reaction < 0)
+    val surprised = reaction == 2
     val ink = MaterialTheme.colorScheme.primary
     val face = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
     val interactionSource = remember { MutableInteractionSource() }
@@ -1500,7 +1561,7 @@ private fun PxlCatCharacter(
         animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
         label = "pix-tail",
     )
-    val bob = if (animationsEnabled && state != ConnectionPresentationState.Error) animatedBob else 0f
+    val bob = if (animationsEnabled) animatedBob else 0f
     val tail = if (animationsEnabled) animatedTail else 0f
     Canvas(
         modifier = Modifier
@@ -1573,9 +1634,6 @@ private fun PxlCatCharacter(
                     size = androidx.compose.ui.geometry.Size(3.2f * stroke, 2.5f * stroke),
                     style = Stroke(stroke, cap = StrokeCap.Round))
             }
-        } else if (state == ConnectionPresentationState.Error && !surprised && reaction < 0) {
-            drawLine(ink, leftEye.copy(x = leftEye.x - stroke), leftEye.copy(x = leftEye.x + stroke), stroke, StrokeCap.Round)
-            drawLine(ink, rightEye.copy(x = rightEye.x - stroke), rightEye.copy(x = rightEye.x + stroke), stroke, StrokeCap.Round)
         } else {
             drawCircle(ink, radius = stroke * 1.15f, center = leftEye)
             if (reaction == 0 || concentrating || state in setOf(ConnectionPresentationState.Connecting, ConnectionPresentationState.Switching, ConnectionPresentationState.Disconnecting)) {
@@ -1677,17 +1735,14 @@ private fun ConnectionControl(
             } else {
                 stringResource(R.string.pxlnet_connection_works)
             }
-            ConnectionReachability.Checking -> stringResource(R.string.pxlnet_checking_internet)
-            else -> stringResource(R.string.pxlnet_vpn_changing)
+            ConnectionReachability.Checking, ConnectionReachability.Unknown -> stringResource(R.string.pxlnet_status_connected)
         }
-        ConnectionPresentationState.Error -> stringResource(R.string.pxlnet_vpn_no_access)
         ConnectionPresentationState.Connecting -> stringResource(R.string.pxlnet_connecting)
         ConnectionPresentationState.Switching -> stringResource(R.string.pxlnet_vpn_changing)
         ConnectionPresentationState.Disconnecting -> stringResource(R.string.pxlnet_disconnecting)
         ConnectionPresentationState.Disconnected -> stringResource(R.string.pxlnet_connect)
     }
     val containerColor = when (state) {
-        ConnectionPresentationState.Error -> MaterialTheme.colorScheme.errorContainer
         ConnectionPresentationState.Connected,
         ConnectionPresentationState.Connecting,
         ConnectionPresentationState.Switching,
@@ -1695,7 +1750,6 @@ private fun ConnectionControl(
         ConnectionPresentationState.Disconnected -> MaterialTheme.colorScheme.primary
     }
     val contentColor = when (state) {
-        ConnectionPresentationState.Error -> MaterialTheme.colorScheme.onErrorContainer
         ConnectionPresentationState.Connected,
         ConnectionPresentationState.Connecting,
         ConnectionPresentationState.Switching,
@@ -1705,7 +1759,6 @@ private fun ConnectionControl(
     val mascotMessage = when {
         !hasProfile -> stringResource(R.string.pxlnet_mascot_no_subscription)
         state == ConnectionPresentationState.Connected && reachability == ConnectionReachability.Reachable -> stringResource(R.string.pxlnet_mascot_online)
-        state == ConnectionPresentationState.Error -> stringResource(R.string.pxlnet_mascot_offline)
         state == ConnectionPresentationState.Connected && reachability == ConnectionReachability.Checking -> stringResource(R.string.pxlnet_mascot_checking)
         state in setOf(ConnectionPresentationState.Connecting, ConnectionPresentationState.Switching, ConnectionPresentationState.Disconnecting) -> stringResource(R.string.pxlnet_mascot_transitioning)
         else -> stringResource(R.string.pxlnet_mascot_ready)
@@ -1725,7 +1778,6 @@ private fun ConnectionControl(
         ConnectionPresentationState.Connecting,
         ConnectionPresentationState.Switching -> stringResource(R.string.pxlnet_status_connecting)
         ConnectionPresentationState.Disconnecting -> stringResource(R.string.pxlnet_disconnecting)
-        ConnectionPresentationState.Error -> stringResource(R.string.pxlnet_vpn_no_access)
         ConnectionPresentationState.Disconnected -> stringResource(R.string.pxlnet_status_disconnected)
     }
     var entered by remember { mutableStateOf(false) }
@@ -1805,7 +1857,7 @@ private fun ConnectionControl(
                     )
                 } else {
                     Icon(
-                        if (state == ConnectionPresentationState.Error) Icons.Default.CloudOff else Icons.Default.PowerSettingsNew,
+                        Icons.Default.PowerSettingsNew,
                         contentDescription = label,
                         modifier = Modifier.size(54.dp),
                     )
@@ -1841,13 +1893,6 @@ private fun ConnectionControl(
             }
         }
         Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-        if (state == ConnectionPresentationState.Error) {
-            Text(
-                stringResource(R.string.pxlnet_choose_another_server),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
     }
     }
 }

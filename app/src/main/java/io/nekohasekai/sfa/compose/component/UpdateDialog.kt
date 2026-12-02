@@ -63,8 +63,8 @@ fun UpdateAvailableDialog(
     val context = LocalContext.current
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val cachedApk by UpdateState.cachedApkFile
-    var alreadyDownloaded by remember(updateInfo.versionCode, cachedApk, previewOnly) { mutableStateOf(false) }
-    LaunchedEffect(updateInfo.versionCode, cachedApk, previewOnly) {
+    var alreadyDownloaded by remember(updateInfo.versionCode, updateInfo.sha256, cachedApk, previewOnly) { mutableStateOf(false) }
+    LaunchedEffect(updateInfo.versionCode, updateInfo.sha256, cachedApk, previewOnly) {
         if (previewOnly || cachedApk == null) return@LaunchedEffect
         val apk = cachedApk ?: return@LaunchedEffect
         alreadyDownloaded = withContext(Dispatchers.IO) {

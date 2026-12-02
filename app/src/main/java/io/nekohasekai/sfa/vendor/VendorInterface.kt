@@ -22,7 +22,7 @@ interface VendorInterface {
 
     val updateSources: List<UpdateSource> get() = listOf(UpdateSource.GITHUB)
 
-    fun checkUpdateAsync(): UpdateInfo? = null
+    fun checkUpdateAsync(automatic: Boolean = false): UpdateInfo? = null
 
     fun scheduleAutoUpdate() {}
 

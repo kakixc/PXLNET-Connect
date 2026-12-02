@@ -101,6 +101,7 @@
     <string name="pxlnet_settings_navigation_blur">Размытие панелей</string>
     <string name="pxlnet_settings_navigation_blur_summary">Размывать содержимое под плавающей и верхней панелями</string>
     <string name="pxlnet_settings_navigation_blur_unavailable">Доступно на Android 12 и новее, когда включена плавающая навигация</string>
+    <string name="pxlnet_settings_navigation_blur_device_unavailable">На этом устройстве у панелей сплошной фон</string>
     <string name="pxlnet_settings_subscription">Подписка</string>
     <string name="pxlnet_settings_advanced">Дополнительно</string>
     <string name="pxlnet_settings_developer_mode">Режим разработчика</string>
@@ -1211,4 +1212,10 @@
     <string name="pxl_email_telegram_conflict">Эта подписка Telegram уже связана с другим PXL ID.</string>
     <string name="pxl_email_telegram_code_rejected">Код привязки неверный или просрочен. Запросите новый код в боте.</string>
     <string name="pxl_email_link_submit">Привязать</string>
+    <string name="pxlnet_analytics_title">Статистика использования</string>
+    <string name="pxlnet_analytics_enable">Включить</string>
+    <string name="pxlnet_analytics_prompt">Помогите посчитать активные установки. Connect отправит случайный ID установки и версию приложения. Сбор можно отключить в настройках.</string>
+    <string name="pxlnet_analytics_skip">Пропустить</string>
+    <string name="pxlnet_analytics_summary">Помогите посчитать активные установки. Connect отправляет случайный ID установки и версию приложения. Личные данные и историю трафика не собираем. Дни использования храним 90 дней, запись установки — до года с последнего запуска. При выключении отправляется запрос на удаление.</string>
+    <string name="pxlnet_analytics_erasing">Отправка статистики отключена. Данные удалятся, когда сервис станет доступен.</string>
 </resources>

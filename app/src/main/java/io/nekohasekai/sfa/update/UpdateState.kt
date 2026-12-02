@@ -73,7 +73,8 @@ object UpdateState {
         val apkPath = Settings.cachedApkPath
         if (apkPath.isNotBlank()) {
             val apkFile = File(apkPath)
-            if (UpdateApkVerifier.isValid(context, apkFile, info)) {
+            // The dialog and the installer verify the digest again on an I/O thread.
+            if (UpdateApkVerifier.isValid(context, apkFile, info, verifyDigest = false)) {
                 cachedApkFile.value = apkFile
             } else {
                 Settings.cachedApkPath = ""

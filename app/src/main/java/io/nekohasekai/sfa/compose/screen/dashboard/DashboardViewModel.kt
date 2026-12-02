@@ -223,7 +223,7 @@ class DashboardViewModel :
                         firstForegroundEvent = false
                     } else {
                         checkAccountService()
-                        refreshTelegramAccount()
+                        refreshAccount(refreshExistingProfile = false)
                     }
                 }
             }
@@ -671,7 +671,7 @@ class DashboardViewModel :
 
     private fun restoreAccount() {
         if (!PxlSecureTokenStore.hasStoredToken(Application.application)) return
-        refreshTelegramAccount()
+        refreshAccount(refreshExistingProfile = false)
     }
 
     private fun checkAccountService() {
@@ -681,7 +681,9 @@ class DashboardViewModel :
         }
     }
 
-    fun refreshTelegramAccount() {
+    fun refreshTelegramAccount() = refreshAccount(refreshExistingProfile = true)
+
+    private fun refreshAccount(refreshExistingProfile: Boolean) {
         if (currentState.telegramLoginPending || currentState.ecosystemCheckPending) return
         val context = Application.application
         if (!PxlSecureTokenStore.hasStoredToken(context)) return
@@ -706,7 +708,7 @@ class DashboardViewModel :
                     }
                     return@launch
                 }
-                loadAccount(PxlAuthClient(), token)
+                loadAccount(PxlAuthClient(), token, refreshExistingProfile = refreshExistingProfile)
             } finally {
                 if (isActive) updateState { copy(telegramLoginPending = false) }
             }
@@ -730,7 +732,12 @@ class DashboardViewModel :
         }
     }
 
-    private suspend fun loadAccount(client: PxlAuthClient, token: String, refreshSubscription: Boolean = false) {
+    private suspend fun loadAccount(
+        client: PxlAuthClient,
+        token: String,
+        refreshSubscription: Boolean = false,
+        refreshExistingProfile: Boolean = true,
+    ) {
         val context = Application.application
         val account = try {
             client.account(token)
@@ -769,7 +776,9 @@ class DashboardViewModel :
         ) {
             try {
                 val subscriptionUrl = client.subscriptionUrl(token)
-                if (account.subscriptionActive) installAuthenticatedSubscription(subscriptionUrl)
+                if (account.subscriptionActive) {
+                    installAuthenticatedSubscription(subscriptionUrl, refreshExistingProfile)
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 accountMutation.withLock {
@@ -794,10 +803,27 @@ class DashboardViewModel :
         loadProfiles()
     }
 
-    private suspend fun installAuthenticatedSubscription(url: String) {
+    private suspend fun installAuthenticatedSubscription(url: String, refreshExistingProfile: Boolean) {
         require(url.startsWith("https://")) {
             Application.application.getString(R.string.pxlnet_unsafe_subscription_url)
         }
+        val context = Application.application
+        val existing = findAuthenticatedProfile(ProfileManager.list(), url) {
+            SubscriptionInfoStore.hasAccountSource(context, it.id)
+        }
+        val hasUsableConfig = existing?.typed?.path?.let { path ->
+            val file = File(path)
+            file.isFile && file.length() > 0
+        } == true
+        // Opening the app restores account metadata. The subscription updater
+        // owns refreshes for an already provisioned profile.
+        if (!shouldFetchAuthenticatedProfile(
+                existing?.typed?.remoteURL,
+                url,
+                hasUsableConfig,
+                refreshExistingProfile,
+            )
+        ) return
         val response = HTTPClient().use { it.get(url) }
         accountMutation.withLock {
             currentCoroutineContext().ensureActive()

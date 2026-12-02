@@ -239,48 +239,14 @@ fun AppearanceSettingsScreen(navController: NavController, section: AppearanceSe
             .padding(16.dp),
     ) {
         InterfaceThemePicker(interfaceTheme, section) {
-            Text(
-                stringResource(R.string.pxlnet_settings_floating_navigation),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
+            ThemeNavigationSettings(
+                floating = floatingNavigation,
+                labels = floatingLabels,
+                blur = navigationBlur,
+                onFloatingChange = { PxlUiPreferences.setFloatingNavigation(context, it) },
+                onLabelsChange = { PxlUiPreferences.setFloatingNavigationLabels(context, it) },
+                onBlurChange = { PxlUiPreferences.setNavigationBlur(context, it) },
             )
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            ) {
-                AppearanceSwitchRow(
-                    title = stringResource(R.string.pxlnet_settings_floating_navigation),
-                    description = stringResource(R.string.pxlnet_settings_floating_navigation_summary),
-                    icon = Icons.Outlined.Settings,
-                    checked = floatingNavigation,
-                    onChange = { PxlUiPreferences.setFloatingNavigation(context, it) },
-                )
-                if (floatingNavigation) {
-                    AppearanceSwitchRow(
-                        title = stringResource(R.string.pxlnet_settings_floating_navigation_labels),
-                        description = stringResource(R.string.pxlnet_settings_floating_navigation_labels_summary),
-                        icon = Icons.Outlined.Settings,
-                        checked = floatingLabels,
-                        onChange = { PxlUiPreferences.setFloatingNavigationLabels(context, it) },
-                    )
-                }
-                AppearanceSwitchRow(
-                    title = stringResource(R.string.pxlnet_settings_navigation_blur),
-                    description = stringResource(
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && floatingNavigation) {
-                            R.string.pxlnet_settings_navigation_blur_summary
-                        } else {
-                            R.string.pxlnet_settings_navigation_blur_unavailable
-                        },
-                    ),
-                    icon = Icons.Outlined.Animation,
-                    checked = navigationBlur,
-                    enabled = floatingNavigation && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                    onChange = { PxlUiPreferences.setNavigationBlur(context, it) },
-                )
-            }
 
             Text(
                 stringResource(R.string.pxlnet_mascot_setting_title),
@@ -451,9 +417,72 @@ fun AppearanceSettingsScreen(navController: NavController, section: AppearanceSe
 }
 
 @Composable
-private fun AppearanceSwitchRow(
+internal fun AppearanceSettingGroup(
+    title: Int,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Text(
+        stringResource(title),
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        content = content,
+    )
+}
+
+@Composable
+internal fun ThemeNavigationSettings(
+    floating: Boolean,
+    labels: Boolean,
+    blur: Boolean,
+    onFloatingChange: (Boolean) -> Unit,
+    onLabelsChange: (Boolean) -> Unit,
+    onBlurChange: (Boolean) -> Unit,
+    labelsAvailable: Boolean = floating,
+) {
+    val blurSupported = PxlUiPreferences.supportsPanelBlur()
+    val canBlur = blurSupported && floating
+    AppearanceSettingGroup(R.string.focus_navigation) {
+        AppearanceSwitchRow(
+            title = stringResource(R.string.pxlnet_settings_floating_navigation),
+            description = stringResource(R.string.pxlnet_settings_floating_navigation_summary),
+            icon = Icons.Outlined.Settings,
+            checked = floating,
+            onChange = onFloatingChange,
+        )
+        if (labelsAvailable) {
+            AppearanceSwitchRow(
+                title = stringResource(R.string.pxlnet_settings_floating_navigation_labels),
+                description = stringResource(R.string.pxlnet_settings_floating_navigation_labels_summary),
+                icon = Icons.Outlined.Settings,
+                checked = labels,
+                onChange = onLabelsChange,
+            )
+        }
+        AppearanceSwitchRow(
+            title = stringResource(R.string.pxlnet_settings_navigation_blur),
+            description = stringResource(when {
+                !blurSupported -> R.string.pxlnet_settings_navigation_blur_device_unavailable
+                !floating -> R.string.pxlnet_settings_navigation_blur_unavailable
+                else -> R.string.pxlnet_settings_navigation_blur_summary
+            }),
+            icon = Icons.Outlined.Animation,
+            checked = blur && canBlur,
+            enabled = canBlur,
+            onChange = onBlurChange,
+        )
+    }
+}
+
+@Composable
+internal fun AppearanceSwitchRow(
     title: String,
-    description: String,
+    description: String? = null,
     icon: ImageVector,
     checked: Boolean,
     enabled: Boolean = true,
@@ -466,7 +495,7 @@ private fun AppearanceSwitchRow(
     }
     ListItem(
         headlineContent = { Text(title) },
-        supportingContent = { Text(description) },
+        supportingContent = description?.let { { Text(it) } },
         leadingContent = { AppearanceSettingsIcon(icon) },
         trailingContent = { Switch(checked = checked, enabled = enabled, onCheckedChange = onChange) },
         modifier = Modifier

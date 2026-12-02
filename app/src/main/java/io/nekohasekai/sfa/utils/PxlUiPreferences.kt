@@ -3,6 +3,7 @@ package io.nekohasekai.sfa.utils
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import io.nekohasekai.sfa.BuildConfig
 import java.io.File
@@ -46,7 +47,10 @@ object PxlUiPreferences {
         val floating: Boolean = true,
         val showSpeed: Boolean = true,
         val showNavLabels: Boolean = false,
+        val blurPanels: Boolean = true,
     )
+
+    fun supportsPanelBlur(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     private val mutableInterfaceTheme = MutableStateFlow(InterfaceTheme.fromPersisted(null))
     val interfaceTheme = mutableInterfaceTheme.asStateFlow()
@@ -91,6 +95,7 @@ object PxlUiPreferences {
             .putBoolean("focus_floating", appearance.floating)
             .putBoolean("focus_speed", appearance.showSpeed)
             .putBoolean("focus_tab_labels", appearance.showNavLabels)
+            .putBoolean("focus_blur_panels", appearance.blurPanels)
             .apply()
         mutableFocusAppearance.value = appearance
     }
@@ -169,6 +174,7 @@ object PxlUiPreferences {
             floating = preferences.getBoolean("focus_floating", true),
             showSpeed = preferences.getBoolean("focus_speed", true),
             showNavLabels = preferences.getBoolean("focus_tab_labels", false),
+            blurPanels = preferences.getBoolean("focus_blur_panels", true),
         )
         mutableFloatingNavigation.value = preferences.getBoolean(floatingNavigationKey, true)
         mutableNavigationBlur.value = preferences.getBoolean(navigationBlurKey, true)

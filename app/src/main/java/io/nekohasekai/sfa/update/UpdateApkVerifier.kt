@@ -6,11 +6,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import io.nekohasekai.sfa.BuildConfig
 import java.io.File
+import java.security.MessageDigest
 
 /** Rejects stale, foreign or differently signed downloads before they enter the update cache. */
 object UpdateApkVerifier {
     @Suppress("DEPRECATION")
-    fun isValid(context: Context, file: File, update: UpdateInfo): Boolean = runCatching {
+    fun isValid(context: Context, file: File, update: UpdateInfo, verifyDigest: Boolean = true): Boolean = runCatching {
         if (!file.isFile || file.length() == 0L || update.versionCode <= BuildConfig.VERSION_CODE) {
             return@runCatching false
         }
@@ -32,7 +33,8 @@ object UpdateApkVerifier {
             return@runCatching false
         }
 
-        sameCurrentSigners(archive, installed)
+        sameCurrentSigners(archive, installed) &&
+            (!verifyDigest || update.sha256?.let { matchesSha256(file, it) } != false)
     }.getOrDefault(false)
 
     @Suppress("DEPRECATION")
@@ -48,5 +50,19 @@ object UpdateApkVerifier {
             installed.signatures?.toSet()
         }
         return !archiveSigners.isNullOrEmpty() && archiveSigners == installedSigners
+    }
+
+    private fun matchesSha256(file: File, expected: String): Boolean {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        return actual.equals(expected, ignoreCase = true)
     }
 }

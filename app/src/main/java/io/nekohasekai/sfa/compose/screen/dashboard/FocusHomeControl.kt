@@ -50,7 +50,6 @@ internal fun FocusHomeControl(
     serverProtocol: String?,
     onChooseServer: (() -> Unit)?,
     onConnect: () -> Unit,
-    onRetry: (() -> Unit)?,
     onOpenDns: () -> Unit,
     onImport: () -> Unit,
     onLogin: (() -> Unit)?,
@@ -85,13 +84,9 @@ internal fun FocusHomeControl(
                         val result = when (reachability) {
                             ConnectionReachability.Reachable -> R.string.focus_probe_success
                             ConnectionReachability.Checking -> R.string.pxlnet_checking_internet
-                            ConnectionReachability.Unreachable -> if (pinnedControls) R.string.focus_trial_probe_failed else R.string.focus_probe_failed
                             ConnectionReachability.Unknown -> null
                         }
                         if (result != null) Text(stringResource(result), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!pinnedControls && reachability == ConnectionReachability.Unreachable && onRetry != null) {
-                            TextButton(onClick = onRetry, modifier = Modifier.pxlPressMotion()) { Text(stringResource(R.string.focus_retry)) }
-                        }
                     }
                 }
                 if (hasProfile && !dnsOnly && mascot != null) {

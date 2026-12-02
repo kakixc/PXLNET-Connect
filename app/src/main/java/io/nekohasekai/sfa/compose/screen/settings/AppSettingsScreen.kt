@@ -1,5 +1,7 @@
 package io.nekohasekai.sfa.compose.screen.settings
 
+import io.nekohasekai.sfa.analytics.ConnectAnalytics
+
 import android.Manifest
 import android.app.LocaleConfig
 import android.app.NotificationChannel
@@ -57,7 +59,6 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
@@ -93,6 +94,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -125,7 +127,6 @@ import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.utils.PxlLocalPreferences
 import io.nekohasekai.sfa.utils.PxlLatencySource
 import io.nekohasekai.sfa.ktx.clipboardText
-import io.nekohasekai.sfa.update.UpdateCheckException
 import io.nekohasekai.sfa.update.ReleaseNotesSummary
 import io.nekohasekai.sfa.update.UpdateSource
 import io.nekohasekai.sfa.update.UpdateState
@@ -162,6 +163,7 @@ fun AppSettingsScreen(
     }
 
     val context = LocalContext.current
+    val analyticsConsent by ConnectAnalytics.consent.collectAsState()
     val catEasterEgg = rememberPxlCatEasterEggState()
     var latencySource by remember { mutableStateOf(PxlLocalPreferences.latencySource(context)) }
     var guestBannerEnabled by remember { mutableStateOf(PxlLocalPreferences.isGuestBannerEnabled(context)) }
@@ -172,7 +174,6 @@ fun AppSettingsScreen(
     val updatePreview = remember(updateInfo?.releaseNotes) {
         ReleaseNotesSummary.fromMarkdown(updateInfo?.releaseNotes, limit = 1).firstOrNull()
     }
-    val isChecking by UpdateState.isChecking
     var showSourceDialog by remember { mutableStateOf(false) }
     var currentSource by remember { mutableStateOf(Settings.updateSource) }
     var showTrackDialog by remember { mutableStateOf(false) }
@@ -553,6 +554,24 @@ fun AppSettingsScreen(
             )
         }
 
+        updateInfo?.let { update ->
+            Card(
+                onClick = { showUpdateAvailableDialog = true },
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.pxlnet_update_settings_banner, update.versionName)) },
+                    supportingContent = {
+                        Text(updatePreview ?: stringResource(R.string.pxlnet_update_no_notes))
+                    },
+                    leadingContent = { AppSettingsIcon(Icons.Outlined.Download) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+
         // Info Card
         Card(
             shape = RoundedCornerShape(24.dp),
@@ -669,6 +688,33 @@ fun AppSettingsScreen(
                             popUpTo("dashboard") { inclusive = true }
                             launchSingleTop = true
                         }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                )
+
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.pxlnet_analytics_title)) },
+                    supportingContent = {
+                        Text(stringResource(
+                            if (analyticsConsent == ConnectAnalytics.Consent.Erasing) {
+                                R.string.pxlnet_analytics_erasing
+                            } else {
+                                R.string.pxlnet_analytics_summary
+                            },
+                        ))
+                    },
+                    leadingContent = { AppSettingsIcon(Icons.Outlined.Info) },
+                    trailingContent = {
+                        Switch(
+                            checked = analyticsConsent == ConnectAnalytics.Consent.On,
+                            enabled = analyticsConsent != ConnectAnalytics.Consent.Erasing,
+                            onCheckedChange = { enabled ->
+                                ConnectAnalytics.setEnabled(context.applicationContext, enabled)
+                                if (enabled) scope.launch {
+                                    ConnectAnalytics.reportForeground(context.applicationContext)
+                                }
+                            },
+                        )
                     },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 )
@@ -1421,119 +1467,6 @@ fun AppSettingsScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Action Section
-        Text(
-            text = stringResource(R.string.action),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-        )
-
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            stringResource(R.string.check_update),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    },
-                    leadingContent = {
-                        AppSettingsIcon(Icons.Outlined.Refresh)
-                    },
-                    trailingContent = {
-                        if (isChecking) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        }
-                    },
-                    modifier =
-                    Modifier
-                        .clip(
-                            if (hasUpdate) {
-                                RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-                            } else {
-                                RoundedCornerShape(12.dp)
-                            },
-                        )
-                        .clickable(enabled = !isChecking) {
-                            scope.launch {
-                                UpdateState.isChecking.value = true
-                                withContext(Dispatchers.IO) {
-                                    try {
-                                        val result = Vendor.checkUpdateAsync()
-                                        UpdateState.setUpdate(result)
-                                        Vendor.scheduleUpdatePreDownload(context, result)
-                                        if (result == null) {
-                                            showErrorDialog = context.getString(R.string.no_updates_available)
-                                        } else {
-                                            showUpdateAvailableDialog = true
-                                        }
-                                    } catch (_: UpdateCheckException.TrackNotSupported) {
-                                        showErrorDialog = context.getString(R.string.update_track_not_supported)
-                                    } catch (e: Exception) {
-                                        Log.e("AppSettingsScreen", "checkUpdateAsync failed", e)
-                                        showErrorDialog = e.message
-                                    }
-                                }
-                                UpdateState.isChecking.value = false
-                            }
-                        },
-                    colors =
-                    ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                )
-
-                if (hasUpdate && updateInfo != null) {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                stringResource(R.string.pxlnet_update_settings_banner, updateInfo!!.versionName),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                updatePreview?.let {
-                                    stringResource(R.string.pxlnet_update_preview, it)
-                                } ?: stringResource(R.string.pxlnet_update_no_notes),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
-                        leadingContent = {
-                            Icon(
-                                imageVector = Icons.Outlined.Download,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        },
-                        modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
-                            .clickable {
-                                showUpdateAvailableDialog = true
-                            },
-                        colors =
-                        ListItemDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        ),
-                    )
-                }
-            }
-        }
     }
 }
 
