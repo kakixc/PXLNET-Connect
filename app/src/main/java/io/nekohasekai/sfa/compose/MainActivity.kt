@@ -1269,8 +1269,11 @@ class MainActivity :
                 } else null
                 val destinationTopBar = topBarState.value.lastOrNull { it.owner === entry }?.content
                 val glassSurface = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                val canBlur = floatingNavigation && navigationBlur && route != Screen.Settings.route &&
-                    visibleBottomNavigationScreens.any { it.route == entry.destination.route }
+                val canBlur = floatingNavigation && navigationBlur &&
+                    visibleBottomNavigationScreens.any { it.route == route }
+                // Settings reserves space below the list. Capture the page's background
+                // together with that space so the capsule has a source across its bounds.
+                val blurPageBackground = canBlur && route == Screen.Settings.route
                 CompositionLocalProvider(
                     LocalPxlTopBarOverlay provides rootGlass,
                     LocalPxlTopBarInset provides topInset,
@@ -1299,6 +1302,7 @@ class MainActivity :
                     } else {
                         Column(
                             Modifier.fillMaxSize()
+                                .then(if (blurPageBackground) Modifier.hazeSource(hazeState) else Modifier)
                                 .background(MaterialTheme.colorScheme.background)
                                 .windowInsetsPadding(WindowInsets.statusBars)
                                 .padding(bottom = pageBottomInset),
@@ -1306,7 +1310,7 @@ class MainActivity :
                             destinationTopBar?.invoke()
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().then(
-                                    if (canBlur) Modifier.hazeSource(hazeState) else Modifier,
+                                    if (canBlur && !blurPageBackground) Modifier.hazeSource(hazeState) else Modifier,
                                 ),
                             ) { page() }
                         }
@@ -1656,9 +1660,12 @@ class MainActivity :
                             ) + fadeOut(animationSpec = tween(120)),
                             label = "floating-navigation",
                         ) {
-                            val blurCapsule = navigationBlur && currentRoute != Screen.Settings.route
                             val capsuleShape = RoundedCornerShape(36.dp)
-                            val capsuleSurface = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                            val capsuleBackground = if (currentRoute == Screen.Settings.route) {
+                                MaterialTheme.colorScheme.background
+                            } else {
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                            }
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .padding(start = 16.dp, end = 16.dp, bottom = navigationBarInset + 12.dp)
@@ -1666,8 +1673,8 @@ class MainActivity :
                                     .onSizeChanged { floatingNavHeightPx = it.height }
                                     .clip(capsuleShape)
                                     .then(
-                                        if (blurCapsule) Modifier.hazeEffect(hazeState) {
-                                            backgroundColor = capsuleSurface
+                                        if (navigationBlur) Modifier.hazeEffect(hazeState) {
+                                            backgroundColor = capsuleBackground
                                             blurRadius = 22.dp
                                         } else Modifier.background(MaterialTheme.colorScheme.surface),
                                     )

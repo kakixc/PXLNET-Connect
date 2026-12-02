@@ -50,10 +50,7 @@ object PxlUiPreferences {
         val blurPanels: Boolean = true,
     )
 
-    fun supportsPanelBlur(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !Build.MANUFACTURER.equals("Huawei", ignoreCase = true) &&
-            !Build.BRAND.equals("Huawei", ignoreCase = true)
+    fun supportsPanelBlur(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     private val mutableInterfaceTheme = MutableStateFlow(InterfaceTheme.fromPersisted(null))
     val interfaceTheme = mutableInterfaceTheme.asStateFlow()
