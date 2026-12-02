@@ -1271,9 +1271,6 @@ class MainActivity :
                 val glassSurface = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
                 val canBlur = floatingNavigation && navigationBlur &&
                     visibleBottomNavigationScreens.any { it.route == route }
-                // Settings reserves space below the list. Capture the page's background
-                // together with that space so the capsule has a source across its bounds.
-                val blurPageBackground = canBlur && route == Screen.Settings.route
                 CompositionLocalProvider(
                     LocalPxlTopBarOverlay provides rootGlass,
                     LocalPxlTopBarInset provides topInset,
@@ -1302,7 +1299,6 @@ class MainActivity :
                     } else {
                         Column(
                             Modifier.fillMaxSize()
-                                .then(if (blurPageBackground) Modifier.hazeSource(hazeState) else Modifier)
                                 .background(MaterialTheme.colorScheme.background)
                                 .windowInsetsPadding(WindowInsets.statusBars)
                                 .padding(bottom = pageBottomInset),
@@ -1310,7 +1306,7 @@ class MainActivity :
                             destinationTopBar?.invoke()
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().then(
-                                    if (canBlur && !blurPageBackground) Modifier.hazeSource(hazeState) else Modifier,
+                                    if (canBlur) Modifier.hazeSource(hazeState) else Modifier,
                                 ),
                             ) { page() }
                         }
@@ -1661,11 +1657,7 @@ class MainActivity :
                             label = "floating-navigation",
                         ) {
                             val capsuleShape = RoundedCornerShape(36.dp)
-                            val capsuleBackground = if (currentRoute == Screen.Settings.route) {
-                                MaterialTheme.colorScheme.background
-                            } else {
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                            }
+                            val capsuleBackground = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .padding(start = 16.dp, end = 16.dp, bottom = navigationBarInset + 12.dp)

@@ -13,8 +13,8 @@ class PhonePageChromeTest {
     }
 
     @Test
-    fun settingsKeepScrollableContentAboveEitherNavigationBar() {
-        assertEquals(PhonePageChrome.FloatingNavigation, phonePageChrome("settings", floatingNavigation = true))
+    fun settingsUseScrollContentPaddingForFloatingNavigation() {
+        assertEquals(PhonePageChrome.FloatingOverlay, phonePageChrome("settings", floatingNavigation = true))
         assertEquals(PhonePageChrome.StandardNavigation, phonePageChrome("settings", floatingNavigation = false))
     }
 
