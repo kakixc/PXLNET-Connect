@@ -852,22 +852,7 @@ class MainActivity :
             )
         }
 
-        // Handle update available dialog
         val updateInfo by UpdateState.updateInfo
-        val shouldShowUpdateDialog = updateInfo != null &&
-            updateInfo!!.versionCode > Settings.lastShownUpdateVersion
-        var showUpdateDialog by remember { mutableStateOf(true) }
-        LaunchedEffect(updateInfo?.versionCode) {
-            if ((updateInfo?.versionCode ?: 0) > Settings.lastShownUpdateVersion) {
-                showUpdateDialog = true
-            }
-        }
-        LaunchedEffect(pendingOpenUpdateDetails) {
-            if (pendingOpenUpdateDetails) showUpdateDialog = true
-        }
-        LaunchedEffect(showUpdatePreview) {
-            if (showUpdatePreview) showUpdateDialog = false
-        }
 
         // Download dialog state
         var showDownloadDialog by remember { mutableStateOf(false) }
@@ -890,32 +875,16 @@ class MainActivity :
             )
         }
 
-        if (!showUpdatePreview && showUpdateDialog && updateInfo != null &&
-            (shouldShowUpdateDialog || pendingOpenUpdateDetails)
-        ) {
+        if (!showUpdatePreview && pendingOpenUpdateDetails && updateInfo != null) {
             UpdateAvailableDialog(
                 updateInfo = updateInfo!!,
                 onDismiss = {
-                    Settings.lastShownUpdateVersion = updateInfo!!.versionCode
-                    showUpdateDialog = false
                     pendingOpenUpdateDetails = false
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = getString(R.string.pxlnet_update_later_hint),
-                            actionLabel = getString(R.string.pxlnet_update_settings_action),
-                            duration = androidx.compose.material3.SnackbarDuration.Short,
-                        )
-                        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                            navController.navigate("settings/app") { launchSingleTop = true }
-                        }
-                    }
                 },
                 onUpdate = {
                     if (!Vendor.ensureUpdateInstallPermission(this@MainActivity)) {
                         return@UpdateAvailableDialog
                     }
-                    Settings.lastShownUpdateVersion = updateInfo!!.versionCode
-                    showUpdateDialog = false
                     pendingOpenUpdateDetails = false
                     showDownloadDialog = true
                     downloadError = null
@@ -1339,6 +1308,7 @@ class MainActivity :
                     newProfileArgs = newProfileArgs,
                     onClearNewProfileArgs = { newProfileArgs = NewProfileArgs() },
                     onOpenNewProfile = openNewProfile,
+                    onOpenUpdateDetails = { pendingOpenUpdateDetails = true },
                     dashboardViewModel = dashboardViewModel,
                     logViewModel = logViewModel,
                     groupsViewModel = groupsViewModel,

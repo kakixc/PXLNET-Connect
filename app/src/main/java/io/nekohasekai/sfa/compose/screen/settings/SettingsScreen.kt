@@ -1,5 +1,6 @@
 package io.nekohasekai.sfa.compose.screen.settings
 
+import android.app.Activity
 import android.content.Intent
 import android.content.ComponentName
 import android.service.quicksettings.TileService
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Settings
@@ -47,6 +49,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -82,6 +85,7 @@ import io.nekohasekai.sfa.database.Settings as AppSettings
 import io.nekohasekai.sfa.utils.PxlUiPreferences
 import io.nekohasekai.sfa.utils.PxlRoutingPreferences
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.bg.BoxService
 import io.nekohasekai.sfa.bg.PxlDnsTileService
 import io.nekohasekai.sfa.compose.component.PxlRootTopBar
@@ -89,7 +93,9 @@ import io.nekohasekai.sfa.compose.component.LocalPxlTopBarInset
 import io.nekohasekai.sfa.compose.component.LocalPxlFloatingNavInset
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.update.UpdateState
+import io.nekohasekai.sfa.update.UpdateCheckException
 import io.nekohasekai.sfa.vendor.UpdateNotification
+import io.nekohasekai.sfa.vendor.Vendor
 import io.nekohasekai.sfa.utils.PxlDeveloperMode
 import io.nekohasekai.sfa.compose.navigation.Screen
 import io.nekohasekai.sfa.compose.navigation.openRootTab
@@ -101,6 +107,7 @@ import io.nekohasekai.sfa.utils.PxlLocalPreferences
 import io.nekohasekai.sfa.utils.PxlSubscriptionReminderSettings
 import io.nekohasekai.sfa.utils.PxlSupportReport
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -114,7 +121,11 @@ enum class FocusSettingsSection(val title: Int, val summary: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(navController: NavController, section: FocusSettingsSection? = null) {
+fun SettingsScreen(
+    navController: NavController,
+    section: FocusSettingsSection? = null,
+    onOpenUpdateDetails: () -> Unit = {},
+) {
     OverrideTopBar {
         PxlRootTopBar(
             title = stringResource(section?.title ?: R.string.title_settings),
@@ -130,6 +141,18 @@ fun SettingsScreen(navController: NavController, section: FocusSettingsSection? 
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val checkingUpdates by UpdateState.isChecking
+    var updateCheckMessage by remember { mutableStateOf<String?>(null) }
+    updateCheckMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { updateCheckMessage = null },
+            title = { Text(stringResource(R.string.check_update)) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { updateCheckMessage = null }) { Text(stringResource(R.string.ok)) }
+            },
+        )
+    }
     var showAlwaysOnHelp by remember { mutableStateOf(false) }
     var diagnosticReport by remember { mutableStateOf<PxlSupportReport?>(null) }
     var reportToSave by remember { mutableStateOf<PxlSupportReport?>(null) }
@@ -663,6 +686,42 @@ fun SettingsScreen(navController: NavController, section: FocusSettingsSection? 
                 shape = RoundedCornerShape(24.dp),
             ) {
                 Column {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.check_update)) },
+                        supportingContent = { Text(stringResource(R.string.pxlnet_update_version, BuildConfig.VERSION_NAME)) },
+                        leadingContent = { PxlSettingsIcon(Icons.Outlined.Refresh) },
+                        trailingContent = {
+                            if (checkingUpdates) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        },
+                        modifier = Modifier.clickable(enabled = !checkingUpdates) {
+                            if (!Vendor.hasCustomUpdate) {
+                                (context as? Activity)?.let { Vendor.checkUpdate(it, byUser = true) }
+                            } else if (!UpdateState.isChecking.value) {
+                                scope.launch {
+                                    UpdateState.isChecking.value = true
+                                    try {
+                                        val update = withContext(Dispatchers.IO) {
+                                            val result = Vendor.checkUpdateAsync()
+                                            UpdateState.setUpdate(result)
+                                            Vendor.scheduleUpdatePreDownload(context, result)
+                                            result
+                                        }
+                                        if (update != null) onOpenUpdateDetails()
+                                        else updateCheckMessage = context.getString(R.string.no_updates_available)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: UpdateCheckException.TrackNotSupported) {
+                                        updateCheckMessage = context.getString(R.string.update_track_not_supported)
+                                    } catch (_: Exception) {
+                                        updateCheckMessage = context.getString(R.string.pxlnet_update_check_failed)
+                                    } finally {
+                                        UpdateState.isChecking.value = false
+                                    }
+                                }
+                            }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.focus_version_updates)) },
                         supportingContent = { Text(stringResource(R.string.pxlnet_app_settings_summary)) },

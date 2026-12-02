@@ -127,6 +127,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.analytics.ConnectAnalytics
+import io.nekohasekai.sfa.update.UpdateState
 import io.nekohasekai.sfa.compose.component.qr.QRScanSheet
 import io.nekohasekai.sfa.compose.screen.configuration.ProfileImportHandler
 import io.nekohasekai.sfa.compose.screen.qrscan.QRScanResult
@@ -201,10 +202,12 @@ fun DashboardScreen(
     onOpenAppRouting: () -> Unit = {},
     onOpenDns: () -> Unit = {},
     onOpenPersonalization: () -> Unit = {},
+    onOpenUpdateDetails: () -> Unit = {},
     viewModel: DashboardViewModel = viewModel(),
     groupsViewModel: GroupsViewModel? = null,
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val availableUpdate by UpdateState.updateInfo
     val interfaceTheme by PxlUiPreferences.interfaceTheme.collectAsState()
     val themeIntroduction by PxlUiPreferences.themeIntroduction.collectAsState()
     val themeIntroductionReplay by PxlUiPreferences.themeIntroductionReplay.collectAsState()
@@ -901,6 +904,24 @@ fun DashboardScreen(
             contentPadding = PaddingValues(top = topBarInset + 16.dp, bottom = if (pinnedControls) 12.dp else floatingNavInset + 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            availableUpdate?.let { update ->
+                item(key = "available-update") {
+                    Card(
+                        onClick = onOpenUpdateDetails,
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.pxlnet_update_available_title)) },
+                            supportingContent = { Text(stringResource(R.string.pxlnet_update_version, update.versionName)) },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
+                }
+            }
             if (analyticsOfferReady && showAnalyticsOffer && analyticsConsent == ConnectAnalytics.Consent.Off) {
                 item(key = "installation-statistics-offer") {
                     Card(

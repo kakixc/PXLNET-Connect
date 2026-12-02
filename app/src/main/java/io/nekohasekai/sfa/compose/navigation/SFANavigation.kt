@@ -115,6 +115,7 @@ fun SFANavHost(
     newProfileArgs: NewProfileArgs = NewProfileArgs(),
     onClearNewProfileArgs: () -> Unit = {},
     onOpenNewProfile: (NewProfileArgs) -> Unit = {},
+    onOpenUpdateDetails: () -> Unit = {},
     dashboardViewModel: DashboardViewModel? = null,
     logViewModel: LogViewModel? = null,
     groupsViewModel: GroupsViewModel? = null,
@@ -195,6 +196,7 @@ fun SFANavHost(
                     showStartFab = showStartFab,
                     showStatusBar = showStatusBar,
                     onOpenNewProfile = onOpenNewProfile,
+                    onOpenUpdateDetails = onOpenUpdateDetails,
                     onOpenAppRouting = { navController.navigate("pxlnet/app_routing") { launchSingleTop = true } },
                     onOpenDns = { navController.openRootTab(Screen.Dns) },
                     onOpenPersonalization = { navController.navigate("settings/app/appearance") { launchSingleTop = true } },
@@ -207,6 +209,7 @@ fun SFANavHost(
                     showStartFab = showStartFab,
                     showStatusBar = showStatusBar,
                     onOpenNewProfile = onOpenNewProfile,
+                    onOpenUpdateDetails = onOpenUpdateDetails,
                     onOpenAppRouting = { navController.navigate("pxlnet/app_routing") { launchSingleTop = true } },
                     onOpenPersonalization = { navController.navigate("settings/app/appearance") { launchSingleTop = true } },
                     groupsViewModel = groupsViewModel,
@@ -692,7 +695,7 @@ fun SFANavHost(
                 }
             },
         ) {
-            SettingsScreen(navController = navController)
+            SettingsScreen(navController = navController, onOpenUpdateDetails = onOpenUpdateDetails)
         }
 
         composable(
