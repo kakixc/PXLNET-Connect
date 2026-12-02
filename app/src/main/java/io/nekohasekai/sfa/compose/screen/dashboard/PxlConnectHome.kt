@@ -445,20 +445,22 @@ fun DashboardScreen(
         }
     }
 
-    var focusHealthRevision by remember { mutableIntStateOf(0) }
     val probeGroup = selector?.tag?.takeIf { serviceStatus == Status.Started && selectedItem != null }
-    val selectedDelay = selectedItem?.delay
-    var healthCheckTimedOut by remember(probeGroup, selectedServer, uiState.selectedProfileId, focusHealthRevision) {
+    val selectedDelay = if (serverRegion(selectedServer) == ServerRegion.AUTO) {
+        groupsState.groups.asSequence().flatMap { it.items.asSequence() }
+            .firstOrNull { it.tag == selectedProbeTag && it.urlTestDelay > 0 }?.urlTestDelay
+    } else {
+        selectedItem?.delay
+    }
+    var healthCheckTimedOut by remember(probeGroup, selectedServer, uiState.selectedProfileId) {
         mutableStateOf(false)
     }
-    LaunchedEffect(probeGroup, selectedServer, uiState.selectedProfileId, focusHealthRevision) {
+    LaunchedEffect(probeGroup, selectedServer, uiState.selectedProfileId) {
         val group = probeGroup ?: return@LaunchedEffect
-        // Keep one deadline and one request for this selection. Group updates
-        // can alternate between zero and positive samples while testing.
+        // This is a deadline for the on-screen wait. Late samples can still confirm access.
         if ((selectedDelay ?: 0) <= 0) {
-            delay(600)
             resolvedGroupsViewModel.urlTest(group)
-            delay(9_000)
+            delay(2_500)
         }
         healthCheckTimedOut = true
     }
@@ -469,7 +471,6 @@ fun DashboardScreen(
     val connectionState = connectionPresentationState(
         serviceStatus = displayedServiceStatus,
         isSwitchingServer = uiState.switchingServerTag != null,
-        reachability = reachability,
     )
     val selectedProbe = serverProbeResults[selectedProbeTag]
     val pickerShowingServerProbes = pickerProbeRequested || latencySource == PxlLatencySource.VPN_SERVER ||
@@ -755,9 +756,8 @@ fun DashboardScreen(
                             ConnectionPresentationState.Connected -> when (reachability) {
                                 ConnectionReachability.Reachable -> stringResource(R.string.pxlnet_connection_works)
                                 ConnectionReachability.Checking -> stringResource(R.string.pxlnet_checking_availability)
-                                else -> stringResource(R.string.pxlnet_vpn_changing)
+                                ConnectionReachability.Unknown -> stringResource(R.string.pxlnet_status_connected)
                             }
-                            ConnectionPresentationState.Error -> stringResource(R.string.pxlnet_server_not_responding)
                             ConnectionPresentationState.Switching -> stringResource(R.string.pxlnet_vpn_changing)
                             ConnectionPresentationState.Connecting,
                             ConnectionPresentationState.Disconnecting -> stringResource(R.string.pxlnet_vpn_changing)
@@ -972,7 +972,6 @@ fun DashboardScreen(
                         serverProtocol = consoleProtocol,
                         onChooseServer = chooseServer,
                         onConnect = focusConnect,
-                        onRetry = selector?.tag?.let { { focusHealthRevision++ } },
                         onOpenDns = onOpenDns,
                         onImport = { showImportChoices = true },
                         onLogin = if (!uiState.hasTelegramSession && !uiState.telegramLoginPending) viewModel::startTelegramLogin else null,
@@ -1543,10 +1542,9 @@ private fun PxlCatCharacter(
     }
     val reaction = if (reactionVisible) (reactionCount - 1) % 3 else -1
     val happy = focusReachability == ConnectionReachability.Reachable && state == ConnectionPresentationState.Connected
-    val puzzled = focusReachability == ConnectionReachability.Unreachable
     val concentrating = focusReachability == ConnectionReachability.Checking
     val waving = reaction == 1
-    val surprised = reaction == 2 || (puzzled && reaction < 0)
+    val surprised = reaction == 2
     val ink = MaterialTheme.colorScheme.primary
     val face = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
     val interactionSource = remember { MutableInteractionSource() }
@@ -1563,7 +1561,7 @@ private fun PxlCatCharacter(
         animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
         label = "pix-tail",
     )
-    val bob = if (animationsEnabled && state != ConnectionPresentationState.Error) animatedBob else 0f
+    val bob = if (animationsEnabled) animatedBob else 0f
     val tail = if (animationsEnabled) animatedTail else 0f
     Canvas(
         modifier = Modifier
@@ -1636,9 +1634,6 @@ private fun PxlCatCharacter(
                     size = androidx.compose.ui.geometry.Size(3.2f * stroke, 2.5f * stroke),
                     style = Stroke(stroke, cap = StrokeCap.Round))
             }
-        } else if (state == ConnectionPresentationState.Error && !surprised && reaction < 0) {
-            drawLine(ink, leftEye.copy(x = leftEye.x - stroke), leftEye.copy(x = leftEye.x + stroke), stroke, StrokeCap.Round)
-            drawLine(ink, rightEye.copy(x = rightEye.x - stroke), rightEye.copy(x = rightEye.x + stroke), stroke, StrokeCap.Round)
         } else {
             drawCircle(ink, radius = stroke * 1.15f, center = leftEye)
             if (reaction == 0 || concentrating || state in setOf(ConnectionPresentationState.Connecting, ConnectionPresentationState.Switching, ConnectionPresentationState.Disconnecting)) {
@@ -1740,17 +1735,14 @@ private fun ConnectionControl(
             } else {
                 stringResource(R.string.pxlnet_connection_works)
             }
-            ConnectionReachability.Checking -> stringResource(R.string.pxlnet_checking_internet)
-            else -> stringResource(R.string.pxlnet_vpn_changing)
+            ConnectionReachability.Checking, ConnectionReachability.Unknown -> stringResource(R.string.pxlnet_status_connected)
         }
-        ConnectionPresentationState.Error -> stringResource(R.string.pxlnet_vpn_no_access)
         ConnectionPresentationState.Connecting -> stringResource(R.string.pxlnet_connecting)
         ConnectionPresentationState.Switching -> stringResource(R.string.pxlnet_vpn_changing)
         ConnectionPresentationState.Disconnecting -> stringResource(R.string.pxlnet_disconnecting)
         ConnectionPresentationState.Disconnected -> stringResource(R.string.pxlnet_connect)
     }
     val containerColor = when (state) {
-        ConnectionPresentationState.Error -> MaterialTheme.colorScheme.errorContainer
         ConnectionPresentationState.Connected,
         ConnectionPresentationState.Connecting,
         ConnectionPresentationState.Switching,
@@ -1758,7 +1750,6 @@ private fun ConnectionControl(
         ConnectionPresentationState.Disconnected -> MaterialTheme.colorScheme.primary
     }
     val contentColor = when (state) {
-        ConnectionPresentationState.Error -> MaterialTheme.colorScheme.onErrorContainer
         ConnectionPresentationState.Connected,
         ConnectionPresentationState.Connecting,
         ConnectionPresentationState.Switching,
@@ -1768,7 +1759,6 @@ private fun ConnectionControl(
     val mascotMessage = when {
         !hasProfile -> stringResource(R.string.pxlnet_mascot_no_subscription)
         state == ConnectionPresentationState.Connected && reachability == ConnectionReachability.Reachable -> stringResource(R.string.pxlnet_mascot_online)
-        state == ConnectionPresentationState.Error -> stringResource(R.string.pxlnet_mascot_offline)
         state == ConnectionPresentationState.Connected && reachability == ConnectionReachability.Checking -> stringResource(R.string.pxlnet_mascot_checking)
         state in setOf(ConnectionPresentationState.Connecting, ConnectionPresentationState.Switching, ConnectionPresentationState.Disconnecting) -> stringResource(R.string.pxlnet_mascot_transitioning)
         else -> stringResource(R.string.pxlnet_mascot_ready)
@@ -1788,7 +1778,6 @@ private fun ConnectionControl(
         ConnectionPresentationState.Connecting,
         ConnectionPresentationState.Switching -> stringResource(R.string.pxlnet_status_connecting)
         ConnectionPresentationState.Disconnecting -> stringResource(R.string.pxlnet_disconnecting)
-        ConnectionPresentationState.Error -> stringResource(R.string.pxlnet_vpn_no_access)
         ConnectionPresentationState.Disconnected -> stringResource(R.string.pxlnet_status_disconnected)
     }
     var entered by remember { mutableStateOf(false) }
@@ -1868,7 +1857,7 @@ private fun ConnectionControl(
                     )
                 } else {
                     Icon(
-                        if (state == ConnectionPresentationState.Error) Icons.Default.CloudOff else Icons.Default.PowerSettingsNew,
+                        Icons.Default.PowerSettingsNew,
                         contentDescription = label,
                         modifier = Modifier.size(54.dp),
                     )
@@ -1904,13 +1893,6 @@ private fun ConnectionControl(
             }
         }
         Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-        if (state == ConnectionPresentationState.Error) {
-            Text(
-                stringResource(R.string.pxlnet_choose_another_server),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
     }
     }
 }
