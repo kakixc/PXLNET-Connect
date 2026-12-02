@@ -385,8 +385,6 @@ fun DashboardScreen(
     val hasProfile = uiState.selectedProfileId > 0
     val profileUpdatedAtMillis = uiState.profiles.firstOrNull { it.id == uiState.selectedProfileId }
         ?.typed?.lastUpdated?.time ?: 0L
-    var healthCheckTimedOut by remember { mutableStateOf(false) }
-    val selectedServerReachable = (selectedItem?.delay ?: 0) > 0
 
     LaunchedEffect(serviceStatus, selectedServer, showServerPicker, pickerProbeRequested, latencySource, probeRevision, probeNetworkId,
         uiState.selectedProfileId, profileUpdatedAtMillis, manualChoices.map { it.tag }, selectedProbeTag, autoProbeTags) {
@@ -445,29 +443,24 @@ fun DashboardScreen(
     }
 
     var focusHealthRevision by remember { mutableIntStateOf(0) }
-    LaunchedEffect(serviceStatus, selector?.tag, selectedServer, focusHealthRevision) {
-        healthCheckTimedOut = false
-        if (serviceStatus == Status.Started && selector != null) {
-            // Delay samples can briefly alternate between zero and positive as
-            // URLTest updates arrive. Keep one deadline per selected server so
-            // that this screen cannot stay in "Checking" indefinitely.
-            if (!selectedServerReachable) {
-                delay(600)
-                resolvedGroupsViewModel.urlTest(selector.tag)
-                delay(5_000)
-                resolvedGroupsViewModel.urlTest(selector.tag)
-                delay(4_000)
-            }
-            healthCheckTimedOut = true
+    val probeGroup = selector?.tag?.takeIf { serviceStatus == Status.Started && selectedItem != null }
+    val selectedDelay = selectedItem?.delay
+    var healthCheckTimedOut by remember(probeGroup, selectedServer, uiState.selectedProfileId, focusHealthRevision) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(probeGroup, selectedServer, uiState.selectedProfileId, focusHealthRevision) {
+        val group = probeGroup ?: return@LaunchedEffect
+        // Keep one deadline and one request for this selection. Group updates
+        // can alternate between zero and positive samples while testing.
+        if ((selectedDelay ?: 0) <= 0) {
+            delay(600)
+            resolvedGroupsViewModel.urlTest(group)
+            delay(9_000)
         }
+        healthCheckTimedOut = true
     }
 
-    val reachability = when {
-        serviceStatus != Status.Started || selectedItem == null -> ConnectionReachability.Unknown
-        (selectedItem.delay ?: 0) > 0 -> ConnectionReachability.Reachable
-        healthCheckTimedOut -> ConnectionReachability.Unreachable
-        else -> ConnectionReachability.Checking
-    }
+    val reachability = connectionReachability(probeGroup != null, selectedDelay, healthCheckTimedOut)
     val dnsOnlyActive = PxlDnsProfiles.enabled(context) && serviceStatus == Status.Started && PxlDnsProfiles.activeMode(context) == PxlDnsTileMode.DNS_ONLY
     val displayedServiceStatus = if (subscriptionInactive || dnsOnlyActive) Status.Stopped else serviceStatus
     val connectionState = connectionPresentationState(

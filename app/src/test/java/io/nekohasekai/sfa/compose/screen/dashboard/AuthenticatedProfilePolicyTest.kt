@@ -9,6 +9,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AuthenticatedProfilePolicyTest {
+    @Test
+    fun restoringAnExistingAccountProfileDoesNotFetchItAgain() {
+        val url = "https://example.test/subscription"
+        assertFalse(shouldFetchAuthenticatedProfile(url, url, hasUsableConfig = true, refreshExisting = false))
+        assertTrue(shouldFetchAuthenticatedProfile(url, url, hasUsableConfig = true, refreshExisting = true))
+        assertTrue(shouldFetchAuthenticatedProfile(url, url, hasUsableConfig = false, refreshExisting = false))
+        assertTrue(shouldFetchAuthenticatedProfile(null, url, hasUsableConfig = false, refreshExisting = false))
+        assertTrue(shouldFetchAuthenticatedProfile(url, "$url/new", hasUsableConfig = true, refreshExisting = false))
+    }
+
     private fun remote(id: Long, name: String, url: String) = Profile(
         id = id,
         name = name,

@@ -20,6 +20,17 @@ enum class ConnectionReachability {
     Unreachable,
 }
 
+internal fun connectionReachability(
+    canProbe: Boolean,
+    delayMillis: Int?,
+    timedOut: Boolean,
+): ConnectionReachability = when {
+    !canProbe -> ConnectionReachability.Unknown
+    (delayMillis ?: 0) > 0 -> ConnectionReachability.Reachable
+    timedOut -> ConnectionReachability.Unreachable
+    else -> ConnectionReachability.Checking
+}
+
 internal fun connectionPresentationState(
     serviceStatus: Status,
     isSwitchingServer: Boolean,

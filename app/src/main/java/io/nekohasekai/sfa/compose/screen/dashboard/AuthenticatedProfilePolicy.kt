@@ -12,6 +12,13 @@ internal fun findAuthenticatedProfile(profiles: List<Profile>, url: String, isAc
 internal fun shouldSelectAuthenticatedProfile(profiles: List<Profile>, selectedId: Long): Boolean =
     selectedId <= 0 || profiles.none { it.id == selectedId }
 
+internal fun shouldFetchAuthenticatedProfile(
+    existingUrl: String?,
+    requestedUrl: String,
+    hasUsableConfig: Boolean,
+    refreshExisting: Boolean,
+): Boolean = refreshExisting || existingUrl != requestedUrl || !hasUsableConfig
+
 internal data class AccountProfileRemoval(val profiles: List<Profile>, val replacementId: Long?)
 
 internal fun accountProfilesToRemove(
