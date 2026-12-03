@@ -10,10 +10,10 @@ PXLNET Connect — VPN-клиент для Android и сервиса PXLNET. В�
 
 ## Скачать
 
-| PXLNET Connect 0.7.0 | Когда выбирать |
+| PXLNET Connect 0.7.1 | Когда выбирать |
 | --- | --- |
-| [APK для ARM64-v8a](https://github.com/kakixc/PXLNET-Connect/releases/download/v0.7.0/PXLNET-Connect-0.7.0-arm64-v8a.apk) | Для большинства современных Android-смартфонов. |
-| [Универсальный APK](https://github.com/kakixc/PXLNET-Connect/releases/download/v0.7.0/PXLNET-Connect-0.7.0-universal.apk) | Если не знаете архитектуру устройства или нужна другая поддерживаемая архитектура. |
+| [APK для ARM64-v8a](https://github.com/kakixc/PXLNET-Connect/releases/download/v0.7.1/PXLNET-Connect-0.7.1-arm64-v8a.apk) | Для большинства современных Android-смартфонов. |
+| [Универсальный APK](https://github.com/kakixc/PXLNET-Connect/releases/download/v0.7.1/PXLNET-Connect-0.7.1-universal.apk) | Если не знаете архитектуру устройства или нужна другая поддерживаемая архитектура. |
 
 Для стандартного APK нужен **Android 7.0 или новее**. Другие сборки и контрольные суммы SHA-256 на [странице последнего релиза](https://github.com/kakixc/PXLNET-Connect/releases/latest). Если Connect уже установлен, проверьте обновление в приложении.
 
